@@ -1,0 +1,200 @@
+[
+  {
+    "name": {"uz": "Ichimliklar", "ru": "Напитки", "en": "Drinks", "ja": "ドリンク"},
+    "subcategories": [
+      {
+        "page": 3,
+        "name": {"uz": "Matcha", "ru": "Матча", "en": "Matcha", "ja": "抹茶"},
+        "products": [
+          {"name": {"uz": "Varabimochili an’anaviy matcha", "ru": "Традиционная матча с вараби-моти", "en": "Traditional Matcha with Warabimochi", "ja": "わらびもち付きの伝統的な抹茶"}, "kcal": "≈120", "price": 45000},
+          {"name": {"uz": "Matcha latte", "ru": "Матча-латте", "en": "Matcha Latte", "ja": "抹茶ラテ"}, "kcal": "≈150", "price": 45000},
+          {"name": {"uz": "Mangoli matcha latte", "ru": "Матча-латте с манго", "en": "Mango Matcha Latte", "ja": "マンゴー抹茶ラテ"}, "kcal": "≈180", "price": 50000},
+          {"name": {"uz": "Qulupnayli matcha latte", "ru": "Матча-латте с клубникой", "en": "Strawberry Matcha Latte", "ja": "いちご抹茶ラテ"}, "kcal": "≈170", "price": 50000},
+          {"name": {"uz": "Matcha tonik", "ru": "Матча-тоник", "en": "Matcha Tonic", "ja": "抹茶トニック"}, "kcal": "≈80", "price": 40000},
+          {"name": {"uz": "Bananli matcha latte", "ru": "Матча-латте с бананом", "en": "Banana Matcha Latte", "ja": "バナナ抹茶ラテ"}, "kcal": "≈225", "price": 50000},
+          {"name": {"uz": "Dirty matcha latte", "ru": "Дёрти матча-латте", "en": "Dirty Matcha Latte", "ja": "ダーティー抹茶ラテ"}, "kcal": "≈130", "price": 50000},
+          {"name": {"uz": "Earl Grey matcha latte", "ru": "Матча-латте «Эрл Грей»", "en": "Earl Grey Matcha Latte", "ja": "アールグレイ抹茶ラテ"}, "kcal": "≈120", "price": 45000},
+          {"name": {"uz": "Matcha amerikano", "ru": "Матча-американо", "en": "Matcha Americano", "ja": "抹茶アメリカーノ"}, "kcal": "≈10", "price": 35000}
+        ]
+      },
+      {
+        "page": 4,
+        "name": {"uz": "Klassik qahva", "ru": "Классический кофе", "en": "Classic Coffee", "ja": "クラシックコーヒー"},
+        "products": [
+          {"name": {"uz": "Espresso", "ru": "Эспрессо", "en": "Espresso", "ja": "エスプレッソ"}, "kcal": "3", "price": 25000, "description": {"uz": "Issiq holda tortiladi.", "ru": "Подаётся горячим.", "en": "Served hot.", "ja": "ホットで提供します。"}},
+          {"name": {"uz": "Amerikano", "ru": "Американо", "en": "Americano", "ja": "アメリカーノ"}, "kcal": "5", "variants": {"hot": 25000, "iced": 25000}},
+          {"name": {"uz": "Kafe latte", "ru": "Кафе-латте", "en": "Café Latte", "ja": "カフェラテ"}, "kcal": "120", "variants": {"hot": 32000, "iced": 32000}},
+          {"name": {"uz": "Karamelli latte", "ru": "Латте с карамелью", "en": "Caramel Latte", "ja": "キャラメルラテ"}, "kcal": "160", "variants": {"hot": 35000, "iced": 35000}},
+          {"name": {"uz": "Tuzli karamelli latte", "ru": "Латте с солёной карамелью", "en": "Salted Caramel Latte", "ja": "塩キャラメルラテ"}, "kcal": "160", "variants": {"hot": 35000, "iced": 35000}},
+          {"name": {"uz": "Vanilli latte", "ru": "Ванильный латте", "en": "Vanilla Latte", "ja": "バニララテ"}, "kcal": "150", "variants": {"hot": 35000, "iced": 35000}},
+          {"name": {"uz": "Asalli latte", "ru": "Медовый латте", "en": "Honey Latte", "ja": "ハニーラテ"}, "kcal": "150", "variants": {"hot": 35000, "iced": 35000}},
+          {"name": {"uz": "Mokko latte", "ru": "Мокко-латте", "en": "Mocha Latte", "ja": "モカラテ"}, "kcal": "200", "variants": {"hot": 38000, "iced": 38000}},
+          {"name": {"uz": "Qo‘shimcha sirop", "ru": "Дополнительный сироп", "en": "Extra Syrup", "ja": "追加シロップ"}, "kcal": null, "price": 5000, "addon": true, "description": {"uz": "Klassik qahva uchun sirop qo‘shimchasi.", "ru": "Сироп для классического кофе.", "en": "Syrup add-on for classic coffee.", "ja": "クラシックコーヒー用の追加シロップです。"}}
+        ]
+      },
+      {
+        "page": 5,
+        "name": {"uz": "Hand drip qahva", "ru": "Кофе хэнд-дрип", "en": "Hand Drip Coffee", "ja": "ハンドドリップコーヒー"},
+        "products": [
+          {"name": {"uz": "Hand drip qahva", "ru": "Кофе хэнд-дрип", "en": "Hand Drip Coffee", "ja": "ハンドドリップコーヒー"}, "kcal": "≈5", "price": 35000, "description": {"uz": "Qo‘lda damlangan issiq qora qahva. Sut va shakar qo‘shilmaydi.", "ru": "Горячий чёрный кофе ручного заваривания, без молока и сахара.", "en": "Hot, hand-brewed black coffee without milk or sugar.", "ja": "手で丁寧に淹れたホットコーヒー。ミルクと砂糖は入りません。"}}
+        ]
+      },
+      {
+        "page": 6,
+        "name": {"uz": "Ta’mli lattelar", "ru": "Латте со вкусами", "en": "Flavored Lattes", "ja": "フレーバーラテ"},
+        "products": [
+          {"name": {"uz": "Black Cat’s Eye latte", "ru": "Латте Black Cat’s Eye", "en": "Black Cat’s Eye Latte", "ja": "ブラックキャッツアイ・ラテ"}, "kcal": "≈130", "variants": {"hot": 45000, "iced": 45000}, "description": {"uz": "Qahva va mayin sutdan tayyorlangan, qaymoqsimon ta’mli qora latte.", "ru": "Чёрный латте с насыщенным кофе, молоком и мягким сливочным послевкусием.", "en": "A black latte with rich coffee, silky milk and a smooth, creamy finish.", "ja": "コクのあるコーヒーとミルクを合わせた、なめらかな黒いラテです。"}}
+        ]
+      },
+      {
+        "page": 7,
+        "name": {"uz": "Maxsus qahvalar", "ru": "Авторский кофе", "en": "Specialty Coffee", "ja": "アレンジコーヒー"},
+        "products": [
+          {"name": {"uz": "Bumble qahva", "ru": "Бамбл-кофе", "en": "Bumble Coffee", "ja": "バンブルコーヒー"}, "kcal": "≈90", "price": 35000},
+          {"name": {"uz": "Espresso tonik", "ru": "Эспрессо-тоник", "en": "Espresso Tonic", "ja": "エスプレッソトニック"}, "kcal": "≈75", "price": 35000},
+          {"name": {"uz": "Raf qahva", "ru": "Раф-кофе", "en": "Raf Coffee", "ja": "ラフコーヒー"}, "kcal": "≈220", "price": 40000},
+          {"name": {"uz": "Ispancha latte", "ru": "Испанский латте", "en": "Spanish Latte", "ja": "スパニッシュラテ"}, "kcal": "≈190", "price": 35000},
+          {"name": {"uz": "Olchali amerikano", "ru": "Вишнёвый американо", "en": "Cherry Americano", "ja": "チェリーアメリカーノ"}, "kcal": "≈100", "price": 40000}
+        ]
+      },
+      {
+        "page": 8,
+        "name": {"uz": "Qahvasiz ichimliklar", "ru": "Напитки без кофе", "en": "Non-Coffee", "ja": "ノンコーヒー"},
+        "products": [
+          {"name": {"uz": "Sutli shokolad", "ru": "Молочный шоколад", "en": "Milk Chocolate", "ja": "ミルクチョコレート"}, "kcal": "≈280", "price": 32000, "description": {"uz": "Mayin ta’mli issiq sutli shokolad.", "ru": "Тёплый молочный шоколад с мягким вкусом.", "en": "Warm milk chocolate with a silky finish.", "ja": "なめらかな口当たりの温かいミルクチョコレートです。"}},
+          {"name": {"uz": "Earl Grey sutli choyi", "ru": "Молочный чай «Эрл Грей»", "en": "Earl Grey Milk Tea", "ja": "アールグレイミルクティー"}, "kcal": "≈220", "variants": {"hot": 35000, "iced": 35000}}
+        ]
+      },
+      {
+        "page": 9,
+        "name": {"uz": "Mojito", "ru": "Мохито", "en": "Mojito", "ja": "モヒート"},
+        "products": [
+          {"name": {"uz": "Klassik mojito", "ru": "Классический мохито", "en": "Classic Mojito", "ja": "クラシックモヒート"}, "kcal": "≈120", "price": 38000},
+          {"name": {"uz": "Qulupnayli mojito", "ru": "Клубничный мохито", "en": "Strawberry Mojito", "ja": "ストロベリーモヒート"}, "kcal": "≈150", "price": 38000},
+          {"name": {"uz": "Marakuyali mojito", "ru": "Мохито с маракуйей", "en": "Passion Fruit Mojito", "ja": "パッションフルーツモヒート"}, "kcal": "≈150", "price": 38000},
+          {"name": {"uz": "Mojitoga vanilli muzqaymoq", "ru": "Ванильное мороженое к мохито", "en": "Ice Cream Float Topping", "ja": "アイスクリームフロート（トッピング）"}, "kcal": "≈130", "price": 15000, "addon": true, "description": {"uz": "Istalgan mojitoga bir sharcha vanilli muzqaymoq qo‘shiladi.", "ru": "Шарик ванильного мороженого к любому мохито.", "en": "Add one scoop of vanilla ice cream to any mojito.", "ja": "お好みのモヒートにバニラアイスを1スクープ追加できます。"}}
+        ]
+      },
+      {
+        "page": 10,
+        "name": {"uz": "Muzqaymoqli mojitolar", "ru": "Мохито-флоаты", "en": "Mojito Floats", "ja": "モヒートフロート"},
+        "products": [
+          {"name": {"uz": "Klassik mojito float", "ru": "Классический мохито-флоат", "en": "Classic Mojito Float", "ja": "クラシックモヒートフロート"}, "kcal": "≈250", "price": 53000, "description": {"uz": "Vanilli muzqaymoq bilan.", "ru": "С ванильным мороженым.", "en": "Topped with vanilla ice cream.", "ja": "バニラアイスのせ。"}},
+          {"name": {"uz": "Qulupnayli mojito float", "ru": "Клубничный мохито-флоат", "en": "Strawberry Mojito Float", "ja": "ストロベリーモヒートフロート"}, "kcal": "≈280", "price": 53000, "description": {"uz": "Vanilli muzqaymoq bilan.", "ru": "С ванильным мороженым.", "en": "Topped with vanilla ice cream.", "ja": "バニラアイスのせ。"}},
+          {"name": {"uz": "Marakuyali mojito float", "ru": "Мохито-флоат с маракуйей", "en": "Passion Fruit Mojito Float", "ja": "パッションフルーツモヒートフロート"}, "kcal": "≈280", "price": 53000, "description": {"uz": "Vanilli muzqaymoq bilan.", "ru": "С ванильным мороженым.", "en": "Topped with vanilla ice cream.", "ja": "バニラアイスのせ。"}}
+        ]
+      },
+      {
+        "page": 11,
+        "name": {"uz": "Salqin ichimliklar", "ru": "Безалкогольные напитки", "en": "Soft Drinks", "ja": "ソフトドリンク"},
+        "products": [
+          {"name": {"uz": "Coca-Cola 180 ml", "ru": "Coca-Cola 180 мл", "en": "Coca-Cola 180 ml", "ja": "コカ・コーラ 180 ml"}, "kcal": "≈76", "price": 18000},
+          {"name": {"uz": "Coca-Cola 500 ml", "ru": "Coca-Cola 500 мл", "en": "Coca-Cola 500 ml", "ja": "コカ・コーラ 500 ml"}, "kcal": "≈210", "price": 15000},
+          {"name": {"uz": "Coca-Cola Zero 500 ml", "ru": "Coca-Cola Zero 500 мл", "en": "Coca-Cola Zero 500 ml", "ja": "コカ・コーラ ゼロ 500 ml"}, "kcal": "≈0", "price": 15000},
+          {"name": {"uz": "Sprite 500 ml", "ru": "Sprite 500 мл", "en": "Sprite 500 ml", "ja": "スプライト 500 ml"}, "kcal": "≈200", "price": 15000},
+          {"name": {"uz": "Fanta 500 ml", "ru": "Fanta 500 мл", "en": "Fanta 500 ml", "ja": "ファンタ 500 ml"}, "kcal": "≈220", "price": 15000},
+          {"name": {"uz": "Apelsin sharbati", "ru": "Апельсиновый сок", "en": "Orange Juice", "ja": "オレンジジュース"}, "kcal": "≈90", "price": 15000},
+          {"name": {"uz": "Gazsiz suv 500 ml", "ru": "Негазированная вода 500 мл", "en": "Still Water 500 ml", "ja": "無炭酸水 500 ml"}, "kcal": "0", "price": 10000},
+          {"name": {"uz": "Gazli suv 500 ml", "ru": "Газированная вода 500 мл", "en": "Sparkling Water 500 ml", "ja": "炭酸水 500 ml"}, "kcal": "0", "price": 10000}
+        ]
+      },
+      {
+        "page": 12,
+        "name": {"uz": "SABER va SAKURA", "ru": "SABER и SAKURA", "en": "SABER & SAKURA", "ja": "SABER・SAKURA ボトルドリンク"},
+        "products": [
+          {"name": {"uz": "SABER gazli suv 330 ml", "ru": "Газированная вода SABER 330 мл", "en": "SABER Sparkling Water 330 ml", "ja": "SABER 炭酸水 330 ml"}, "kcal": "0", "price": 20000},
+          {"name": {"uz": "SABER gazsiz suv 330 ml", "ru": "Негазированная вода SABER 330 мл", "en": "SABER Still Water 330 ml", "ja": "SABER 無炭酸水 330 ml"}, "kcal": "0", "price": 20000},
+          {"name": {"uz": "SAKURA olmali qora choy", "ru": "Чёрный чай SAKURA с яблоком", "en": "SAKURA Apple Black Tea", "ja": "SAKURA アップル紅茶"}, "kcal": null, "price": 18000},
+          {"name": {"uz": "SAKURA asalli yashil choy", "ru": "Зелёный чай SAKURA с мёдом", "en": "SAKURA Honey Green Tea", "ja": "SAKURA ハニー緑茶"}, "kcal": null, "price": 18000},
+          {"name": {"uz": "SAKURA malinali yashil choy", "ru": "Зелёный чай SAKURA с малиной", "en": "SAKURA Raspberry Green Tea", "ja": "SAKURA ラズベリー緑茶"}, "kcal": null, "price": 18000},
+          {"name": {"uz": "SAKURA mangoli yashil choy", "ru": "Зелёный чай SAKURA с манго", "en": "SAKURA Mango Green Tea", "ja": "SAKURA マンゴー緑茶"}, "kcal": null, "price": 18000}
+        ]
+      }
+    ]
+  },
+  {
+    "name": {"uz": "Taomlar", "ru": "Блюда", "en": "Food", "ja": "フード"},
+    "subcategories": [
+      {
+        "page": 13,
+        "name": {"uz": "Asosiy yapon taomlari", "ru": "Основные японские блюда", "en": "Japanese Main Dishes", "ja": "日本の料理"},
+        "products": [
+          {"name": {"uz": "NARUTO shoyu ramen", "ru": "Рамен сёю NARUTO", "en": "NARUTO Shoyu Ramen", "ja": "NARUTO 醤油ラーメン"}, "kcal": "810", "price": 60000},
+          {"name": {"uz": "GOGO teriyaki tovuq burgeri", "ru": "Куриный бургер терияки GOGO", "en": "GOGO Teriyaki Chicken Burger", "ja": "GOGO 照り焼きチキンバーガー"}, "kcal": "480", "price": 55000},
+          {"name": {"uz": "Pu-san omurays", "ru": "Омурайсу Pu-san", "en": "Pu-san Omurice", "ja": "Pu-san オムライス"}, "kcal": "≈750", "price": 70000},
+          {"name": {"uz": "Showa Retro napolitan", "ru": "Наполитан Showa Retro", "en": "Showa Retro Napolitan", "ja": "昭和レトロ ナポリタン"}, "kcal": "≈680", "price": 70000}
+        ]
+      },
+      {
+        "page": 14,
+        "name": {"uz": "Onigiri", "ru": "Онигири", "en": "Onigiri", "ja": "おにぎり"},
+        "products": [
+          {"name": {"uz": "Tunets va mayonezli onigiri", "ru": "Онигири с тунцом и майонезом", "en": "Tuna Mayo Onigiri", "ja": "ツナマヨおにぎり"}, "kcal": "375", "price": 20000},
+          {"name": {"uz": "Tovuq soboroli onigiri", "ru": "Онигири с курицей соборо", "en": "Chicken Soboro Onigiri", "ja": "鶏そぼろおにぎり"}, "kcal": "356", "price": 20000},
+          {"name": {"uz": "Grilda pishirilgan yaki onigiri", "ru": "Яки-онигири на гриле", "en": "Grilled Yaki Onigiri", "ja": "焼きおにぎり"}, "kcal": "180", "price": 10000}
+        ]
+      },
+      {
+        "page": 15,
+        "name": {"uz": "Hokago doglari", "ru": "Доги Hokago", "en": "Hokago Dogs", "ja": "放課後ドッグ"},
+        "products": [
+          {"name": {"uz": "Tuxum salatli dog", "ru": "Дог с яичным салатом", "en": "Egg Salad Dog", "ja": "たまごサラダドッグ"}, "kcal": "≈380", "price": 35000},
+          {"name": {"uz": "Tunets salatli dog", "ru": "Дог с салатом из тунца", "en": "Tuna Salad Dog", "ja": "ツナサラダドッグ"}, "kcal": "≈400", "price": 35000},
+          {"name": {"uz": "Napolitan dog", "ru": "Наполитан-дог", "en": "Napolitan Dog", "ja": "ナポリタンドッグ"}, "kcal": "≈450", "price": 38000}
+        ]
+      },
+      {
+        "page": 16,
+        "name": {"uz": "Set menyu", "ru": "Сеты", "en": "Set Menu", "ja": "セットメニュー"},
+        "products": [
+          {"name": {"uz": "Onigiri seti", "ru": "Сет с онигири", "en": "Onigiri Set", "ja": "おにぎりセット"}, "kcal": "≈735–930", "price": 45000, "description": {"uz": "2 ta onigiri, sho‘rva va desert.", "ru": "Два онигири, суп и десерт.", "en": "Two onigiri, soup and dessert.", "ja": "おにぎり2個、スープ、デザート。"}},
+          {"name": {"uz": "Ramen seti", "ru": "Сет с раменом", "en": "Ramen Set", "ja": "ラーメンセット"}, "kcal": "≈1,110–1,305", "price": 80000, "description": {"uz": "Ramen, onigiri va desert.", "ru": "Рамен, онигири и десерт.", "en": "Ramen, onigiri and dessert.", "ja": "ラーメン、おにぎり、デザート。"}},
+          {"name": {"uz": "Setga qo‘shimcha salqin ichimlik", "ru": "Напиток к сету", "en": "Additional Soft Drink", "ja": "セットの追加ソフトドリンク"}, "kcal": "≈0–220", "price": 10000, "addon": true, "description": {"uz": "Set menyu uchun qo‘shimcha ichimlik.", "ru": "Дополнительный напиток к сету.", "en": "Optional soft drink with a set meal.", "ja": "セットメニューに追加できるソフトドリンクです。"}}
+        ]
+      }
+    ]
+  },
+  {
+    "name": {"uz": "Shirinliklar", "ru": "Десерты", "en": "Sweets", "ja": "スイーツ"},
+    "subcategories": [
+      {
+        "page": 17,
+        "name": {"uz": "Varabi mochi", "ru": "Вараби-моти", "en": "Warabi Mochi", "ja": "わらびもち"},
+        "products": [
+          {"name": {"uz": "Matchali varabi mochi", "ru": "Вараби-моти с матчей", "en": "Matcha Warabi Mochi", "ja": "抹茶わらびもち"}, "kcal": null, "price": 15000, "description": {"uz": "Yumshoq, jelesimon yapon shirinligining matchali turi.", "ru": "Мягкий японский десерт с желейной текстурой и матчей.", "en": "A soft, jelly-like Japanese sweet with matcha.", "ja": "やわらかく、ぷるぷるとした食感の抹茶わらびもちです。"}},
+          {"name": {"uz": "Kakaoli varabi mochi", "ru": "Вараби-моти с какао", "en": "Cocoa Warabi Mochi", "ja": "ココアわらびもち"}, "kcal": null, "price": 15000, "description": {"uz": "Yumshoq, jelesimon yapon shirinligining kakaoli turi.", "ru": "Мягкий японский десерт с желейной текстурой и какао.", "en": "A soft, jelly-like Japanese sweet with cocoa.", "ja": "やわらかく、ぷるぷるとした食感のココアわらびもちです。"}},
+          {"name": {"uz": "Jigarrang shakarli varabi mochi", "ru": "Вараби-моти с коричневым сахаром", "en": "Brown Sugar Warabi Mochi", "ja": "黒糖わらびもち"}, "kcal": null, "price": 15000, "description": {"uz": "Yumshoq, jelesimon yapon shirinligining jigarrang shakarli turi.", "ru": "Мягкий японский десерт с желейной текстурой и коричневым сахаром.", "en": "A soft, jelly-like Japanese sweet with brown sugar.", "ja": "やわらかく、ぷるぷるとした食感の黒糖わらびもちです。"}}
+        ]
+      },
+      {
+        "page": 18,
+        "name": {"uz": "Fransuzcha tostlar", "ru": "Французские тосты", "en": "French Toast", "ja": "フレンチトースト"},
+        "products": [
+          {"name": {"uz": "Moon Rabbit fransuzcha tosti", "ru": "Французский тост Moon Rabbit", "en": "Moon Rabbit French Toast", "ja": "ムーンラビット フレンチトースト"}, "kcal": "≈320", "price": 30000},
+          {"name": {"uz": "Hatchi asalli fransuzcha tosti", "ru": "Медовый французский тост Hatchi", "en": "Hatchi Honey French Toast", "ja": "ハッチ はちみつフレンチトースト"}, "kcal": "≈420", "price": 35000},
+          {"name": {"uz": "Mount Fuji matchali fransuzcha tosti", "ru": "Французский тост Mount Fuji с матчей", "en": "Mount Fuji Matcha French Toast", "ja": "富士山 抹茶フレンチトースト"}, "kcal": "≈450", "price": 40000},
+          {"name": {"uz": "Tostga muzqaymoq", "ru": "Мороженое к тосту", "en": "Ice Cream Topping", "ja": "アイスクリームトッピング"}, "kcal": "≈130", "price": 15000, "addon": true, "description": {"uz": "Fransuzcha tost uchun muzqaymoq qo‘shimchasi.", "ru": "Мороженое в качестве добавки к французскому тосту.", "en": "Ice cream add-on for French toast.", "ja": "フレンチトースト用のアイスクリームです。"}},
+          {"name": {"uz": "Tostga ichimlik seti", "ru": "Напиток к тосту", "en": "Drink Set", "ja": "ドリンクセット"}, "kcal": "≈0–220", "price": 10000, "addon": true, "description": {"uz": "Fransuzcha tost uchun ichimlik qo‘shimchasi.", "ru": "Дополнительный напиток к французскому тосту.", "en": "Optional drink with French toast.", "ja": "フレンチトーストに追加できるドリンクです。"}}
+        ]
+      },
+      {
+        "page": 19,
+        "name": {"uz": "Yaponcha parfelar", "ru": "Японские парфе", "en": "Japanese Parfaits", "ja": "パフェ"},
+        "products": [
+          {"name": {"uz": "Matchali parfe", "ru": "Парфе с матчей", "en": "Matcha Parfait", "ja": "抹茶パフェ"}, "kcal": "380", "price": 100000},
+          {"name": {"uz": "Mavsumiy mevali parfe", "ru": "Парфе с сезонными фруктами", "en": "Seasonal Fruit Parfait", "ja": "季節のフルーツパフェ"}, "kcal": "≈620", "price": 120000},
+          {"name": {"uz": "Kivili parfe", "ru": "Парфе с киви", "en": "Kiwi Parfait", "ja": "キウイパフェ"}, "kcal": "650", "price": 100000},
+          {"name": {"uz": "Shokoladli-bananli parfe", "ru": "Шоколадно-банановое парфе", "en": "Chocolate Banana Parfait", "ja": "チョコバナナパフェ"}, "kcal": "≈680", "price": 100000}
+        ]
+      },
+      {
+        "page": 20,
+        "name": {"uz": "Affogato", "ru": "Аффогато", "en": "Affogato", "ja": "アフォガート"},
+        "products": [
+          {"name": {"uz": "Midnight espresso affogato", "ru": "Аффогато Midnight с эспрессо", "en": "Midnight Espresso Affogato", "ja": "ミッドナイト エスプレッソアフォガート"}, "kcal": "≈180", "price": 40000},
+          {"name": {"uz": "Nodate matcha affogato", "ru": "Аффогато Nodate с матчей", "en": "Nodate Matcha Affogato", "ja": "野点 抹茶アフォガート"}, "kcal": "≈190", "price": 50000}
+        ]
+      }
+    ]
+  }
+]

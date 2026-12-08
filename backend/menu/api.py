@@ -1,0 +1,91 @@
+from django.db.models import Prefetch, Q
+from django.utils.timezone import localdate
+from rest_framework import serializers
+from rest_framework.generics import ListAPIView
+from rest_framework.permissions import AllowAny
+from rest_framework.renderers import JSONRenderer
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import LANGUAGES, Category, GalleryPhoto, OpeningHour, Product, SubCategory
+
+
+def translations(entry, field):
+    return {language: getattr(entry, f"{field}_{language}") for language in LANGUAGES}
+
+
+class MenuEntrySerializer(serializers.ModelSerializer):
+    name = serializers.SerializerMethodField()
+
+    def get_name(self, entry):
+        return translations(entry, "name")
+
+
+class ProductSerializer(MenuEntrySerializer):
+    description = serializers.SerializerMethodField()
+    cover = serializers.SerializerMethodField()
+
+    def get_description(self, product):
+        return translations(product, "description")
+
+    def get_cover(self, product):
+        return product.cover.url
+
+    class Meta:
+        model = Product
+        fields = ("id", "name", "description", "price", "cover")
+
+
+class SubCategorySerializer(MenuEntrySerializer):
+    products = ProductSerializer(source="public_products", many=True)
+
+    class Meta:
+        model = SubCategory
+        fields = ("id", "name", "products")
+
+
+class CategorySerializer(MenuEntrySerializer):
+    subcategories = SubCategorySerializer(many=True)
+    products = ProductSerializer(source="public_products", many=True)
+
+    class Meta:
+        model = Category
+        fields = ("id", "name", "products", "subcategories")
+
+
+class MenuView(ListAPIView):
+    serializer_class = CategorySerializer
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    renderer_classes = (JSONRenderer,)
+
+    def get_queryset(self):
+        products = Product.objects.filter(status=Product.Status.PUBLIC)
+        subcategories = SubCategory.objects.prefetch_related(
+            Prefetch("products", queryset=products, to_attr="public_products")
+        )
+        return Category.objects.prefetch_related(
+            Prefetch("products", queryset=products.filter(subcategory__isnull=True), to_attr="public_products"),
+            Prefetch("subcategories", queryset=subcategories),
+        )
+
+
+class CafeView(APIView):
+    permission_classes = (AllowAny,)
+    authentication_classes = ()
+    renderer_classes = (JSONRenderer,)
+
+    def get(self, request):
+        hours = OpeningHour.objects.filter(Q(weekday__isnull=False) | Q(date__gte=localdate()))
+        return Response({
+            "gallery": [
+                {"id": photo.pk, "caption": translations(photo, "name"), "cover": photo.cover.url}
+                for photo in GalleryPhoto.objects.all()
+            ],
+            "hours": [
+                {"weekday": item.weekday, "date": item.date, "is_closed": item.is_closed,
+                 "opens_at": item.opens_at.strftime("%H:%M") if item.opens_at else None,
+                 "closes_at": item.closes_at.strftime("%H:%M") if item.closes_at else None}
+                for item in hours
+            ],
+        })

@@ -1,0 +1,26 @@
+[Unit]
+Description=Yaponcha Anime Cafe Django API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=yaponcha
+Group=yaponcha
+WorkingDirectory=/srv/yaponcha/current/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings_production
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/yaponcha/current/backend/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 2 --timeout 45 --forwarded-allow-ips=127.0.0.1 --access-logfile - --error-logfile -
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=50
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/yaponcha/shared/media
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

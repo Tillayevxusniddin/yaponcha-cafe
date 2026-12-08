@@ -1,0 +1,217 @@
+import React, { useState } from 'react'
+import { Button, Select, Status } from '../ui/components.jsx'
+import { resources } from './client'
+import { interpolate, useAdminCopy } from './i18n.jsx'
+
+const pageSize = 10
+
+export function Summary({ resource, data, permissions, status, setStatus }) {
+  const { t, numbers } = useAdminCopy()
+  const items = data[resource]
+  const published = data.products.filter((item) => item.status === 'public').length
+  const parentIds = new Set(items.map((item) => item.category))
+  const metrics = {
+    products: [
+      [t.productTotal, items.length, 'all', '▤'],
+      [t.publicTotal, published, 'public', '●'],
+      [t.draft, items.length - published, 'draft', '◷'],
+    ],
+    categories: [
+      [t.categoryTotal, items.length, 'all', '◫'],
+      ...(permissions.subcategories.view ? [[t.relatedSubcategories, data.subcategories.length, 'public', '☷']] : []),
+      ...(permissions.products.view ? [[t.relatedProducts, data.products.length, 'draft', '▤']] : []),
+    ],
+    subcategories: [
+      [t.subCategoryTotal, items.length, 'all', '☷'],
+      ...(permissions.categories.view ? [[t.relatedCategories, parentIds.size, 'public', '◫']] : []),
+      ...(permissions.products.view ? [[t.relatedProducts, data.products.filter((item) => item.subcategory).length, 'draft', '▤']] : []),
+    ],
+  }
+
+  return (
+    <div className="work-summary">
+      {metrics[resource].map(([label, count, key, icon]) => {
+        const interactive = resource === 'products'
+        const Card = interactive ? 'button' : 'div'
+        return (
+          <Card
+            key={key}
+            className={'ui-card work-summary-card summary-' + key}
+            {...(interactive ? { type: 'button', 'aria-pressed': status === key, onClick: () => setStatus(key) } : {})}
+          >
+            <span className="work-summary-icon" aria-hidden="true">{icon}</span>
+            <span className="work-summary-copy"><span className="work-summary-title">{label}</span><strong>{numbers.format(count)}</strong></span>
+          </Card>
+        )
+      })}
+    </div>
+  )
+}
+
+function Filters({ query, setQuery, category, setCategory, status, setStatus, categories, product, sort, selectSort, clear }) {
+  const { t, name } = useAdminCopy()
+  return (
+    <div className="work-filters">
+      <label className="work-search"><span className="work-search-icon" aria-hidden="true" />
+        <input type="search" placeholder={t.searchName} aria-label={t.searchName} value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      <div className="work-filter-options">
+        {categories && (
+          <Select aria-label={t.filterCategory} value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="all">{t.allCategories}</option>
+            {categories.map((item) => <option key={item.id} value={item.id}>{name(item)}</option>)}
+          </Select>
+        )}
+        {product && (
+          <Select aria-label={t.filterStatus} value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="all">{t.allStatuses}</option><option value="public">{t.public}</option><option value="draft">{t.draft}</option>
+          </Select>
+        )}
+        <Select className="work-mobile-sort" aria-label={t.sort} value={sort.key + ':' + sort.direction} onChange={(event) => selectSort(event.target.value)}>
+          <option value="position:1">{t.sortPosition}</option>
+          {!product && <option value="position:-1">{t.sortPositionReverse}</option>}
+          <option value="name:1">{t.sortName}</option>
+          <option value="name:-1">{t.sortNameReverse}</option>
+          {product && <><option value="price:1">{t.sortPrice}</option><option value="price:-1">{t.sortPriceReverse}</option></>}
+        </Select>
+        {(query || category !== 'all' || status !== 'all') && <Button variant="secondary" onClick={clear}>{t.clear}</Button>}
+      </div>
+    </div>
+  )
+}
+
+function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelations, edit, changeStatus, remove, updating }) {
+  const { lang, t, name, numbers } = useAdminCopy()
+  const secondary = lang === 'uz' ? 'en' : 'uz'
+  const product = resource === 'products'
+  const categoryNames = new Map(data.categories.map((item) => [item.id, name(item)]))
+  const subcategoryNames = new Map(data.subcategories.map((item) => [item.id, name(item)]))
+
+  function sortable(label, key) {
+    const active = sort.key === key
+    return (
+      <th scope="col" aria-sort={active ? (sort.direction === 1 ? 'ascending' : 'descending') : undefined}>
+        <span className="work-mobile-column">{label}</span>
+        <button className="work-sort" type="button" onClick={() => onSort(key)}>
+          {label} <span aria-hidden="true">{active ? (sort.direction === 1 ? '↑' : '↓') : '↕'}</span>
+        </button>
+      </th>
+    )
+  }
+
+  return (
+    <table className="work-table" aria-label={t[resource]} role="table">
+      <thead role="rowgroup"><tr role="row">
+        {sortable(t.name, 'name')}
+        {resource !== 'categories' && <th scope="col">{t.category}</th>}
+        {product ? <>{sortable(t.price, 'price')}<th scope="col">{t.status}</th></> : sortable(t.order, 'position')}
+        <th scope="col">{t.actions}</th>
+      </tr></thead>
+      <tbody role="rowgroup">
+        {rows.map((item) => (
+          <tr key={item.id} role="row">
+            <td className="work-name-cell" role="cell">
+              <span className="work-item">
+                {product ? <img src={item.cover} alt="" loading="lazy" /> : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>}
+                <span><strong>{name(item)}</strong>
+                  {item['name_' + secondary] !== name(item) && <small lang={secondary}>{item['name_' + secondary]}</small>}
+                </span>
+              </span>
+            </td>
+            {resource !== 'categories' && <td role="cell" data-label={t.category}>
+              <span>{categoryNames.get(item.category) || '—'}{subcategoryNames.has(item.subcategory) && <small>{subcategoryNames.get(item.subcategory)}</small>}</span>
+            </td>}
+            {product ? (
+              <>
+                <td className="work-price" role="cell" data-label={t.price}><span>{numbers.format(item.price)} <small>{t.currency}</small></span></td>
+                <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{item.status === 'public' ? t.public : t.draft}</Status></td>
+              </>
+            ) : <td role="cell" data-label={t.order}><span className="work-order">{numbers.format(item.position)}</span></td>}
+            <td className="work-actions-cell" role="cell"><div className="work-row-actions">
+              {access.change && canEditRelations && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
+              {product && access.change && <button type="button" className="work-text" disabled={updating !== null} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t.publish}</button>}
+              {access.delete && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
+            </div></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export default function Catalog({ resource, data, permissions, access, canEditRelations, edit, changeStatus, remove, updating }) {
+  const { t, name, numbers, collator } = useAdminCopy()
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [status, setStatus] = useState('all')
+  const [sort, setSort] = useState({ key: 'position', direction: 1 })
+  const [page, setPage] = useState(1)
+  const product = resource === 'products'
+  const matcher = query.trim().toLowerCase()
+  const rows = data[resource].filter((item) => (
+    ['uz', 'ru', 'en', 'ja'].some((lang) => item['name_' + lang].toLowerCase().includes(matcher))
+    && (!product || status === 'all' || item.status === status)
+    && (resource === 'categories' || category === 'all' || item.category === Number(category))
+  )).sort((left, right) => (
+    (collator.compare(sort.key === 'name' ? name(left) : left[sort.key], sort.key === 'name' ? name(right) : right[sort.key]) * sort.direction) || left.id - right.id
+  ))
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const activePage = Math.min(page, pages)
+  const start = (activePage - 1) * pageSize
+  const end = Math.min(start + pageSize, rows.length)
+
+  function updateStatus(value) {
+    setStatus(value)
+    setPage(1)
+  }
+
+  function onSort(key) {
+    setSort(({ key: previous, direction }) => ({ key, direction: previous === key ? -direction : 1 }))
+    setPage(1)
+  }
+
+  function clear() {
+    setQuery('')
+    setCategory('all')
+    updateStatus('all')
+  }
+
+  return (
+    <>
+      <Summary resource={resource} data={data} permissions={permissions} status={status} setStatus={updateStatus} />
+      <div className="ui-card work-panel">
+        <Filters
+          query={query} setQuery={(value) => { setQuery(value); setPage(1) }}
+          category={category} setCategory={(value) => { setCategory(value); setPage(1) }}
+          status={status} setStatus={updateStatus} product={product} clear={clear}
+          sort={sort} selectSort={(value) => {
+            const [key, direction] = value.split(':')
+            setSort({ key, direction: Number(direction) })
+            setPage(1)
+          }}
+          categories={resource !== 'categories' && permissions.categories.view ? data.categories : null}
+        />
+        {rows.length === 0 ? (
+          <div className="work-empty">
+            <span className="work-empty-icon" aria-hidden="true">{resources[resource]}</span>
+            <p>{data[resource].length ? t.noMatching : t.noEntries}</p>
+            {data[resource].length > 0 && <Button variant="secondary" onClick={clear}>{t.clearFilters}</Button>}
+          </div>
+        ) : (
+          <>
+            <CatalogTable rows={rows.slice(start, end)} resource={resource} sort={sort} onSort={onSort} data={data}
+              access={access} canEditRelations={canEditRelations} edit={edit} remove={remove} changeStatus={changeStatus} updating={updating} />
+            <div className="work-pagination">
+              <span role="status">{interpolate(t.pageRange, { total: numbers.format(rows.length), start: numbers.format(start + 1), end: numbers.format(end) })}</span>
+              {pages > 1 && <nav aria-label={t.tablePages}>
+                <Button variant="secondary" disabled={activePage === 1} onClick={() => setPage(activePage - 1)}>{t.previous}</Button>
+                <span>{numbers.format(activePage)} / {numbers.format(pages)}</span>
+                <Button variant="secondary" disabled={activePage === pages} onClick={() => setPage(activePage + 1)}>{t.next}</Button>
+              </nav>}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
