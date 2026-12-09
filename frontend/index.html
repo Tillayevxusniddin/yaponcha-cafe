@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Yaponcha Anime Cafe — Matcha, hand drip qahva va yaponcha menyu | Toshkent</title>
-<meta name="description" content="Yaponcha Anime Cafe — Toshkentdagi matcha, hand drip qahva, yoshoku taomlari va yaponcha shirinliklar kafesi. Oʻqchi koʻchasi, 3.">
+<title>Yaponcha Anime Cafe — Toshkentdagi yapon kafesi va menyu</title>
+<meta name="description" content="Toshkentdagi Yaponcha Anime Cafe menyusini ko‘ring. Matcha, qo‘lda damlangan qahva, omusubi va yaponcha shirinliklar. Oʻqchi koʻchasi, 3.">
 <meta name="theme-color" content="#b13b46" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b141d" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://yaponcha-anime-cafe.uz/">
@@ -15,9 +15,9 @@
 <meta property="og:locale:alternate" content="ru_RU">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:locale:alternate" content="ja_JP">
-<meta property="og:title" content="Yaponcha Anime Cafe — Matcha, hand drip qahva va yaponcha menyu">
+<meta property="og:title" content="Yaponcha Anime Cafe — Toshkentdagi yapon kafesi va menyu">
 <meta property="og:description" content="Matcha, hand drip qahva va yaponcha taomlar — Toshkent, Oʻqchi koʻchasi, 3.">
-<meta property="og:type" content="restaurant.restaurant">
+<meta property="og:type" content="website">
 <meta property="og:url" content="https://yaponcha-anime-cafe.uz/">
 <meta property="og:image" content="https://yaponcha-anime-cafe.uz/images/og-image.jpg">
 <meta property="og:image:width" content="1200">
@@ -33,19 +33,25 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": "https://yaponcha-anime-cafe.uz/#website",
+  "url": "https://yaponcha-anime-cafe.uz/",
+  "name": "Yaponcha Anime Cafe"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
   "@type": "Restaurant",
   "@id": "https://yaponcha-anime-cafe.uz/#restaurant",
   "name": "Yaponcha Anime Cafe",
-  "alternateName": "Yaponcha Anime Cafe",
   "description": "Toshkentdagi yaponcha anime kafe: premium matcha, hand drip qahva, yoshoku taomlari va yaponcha shirinliklar.",
   "url": "https://yaponcha-anime-cafe.uz/",
   "image": ["https://yaponcha-anime-cafe.uz/images/og-image.jpg", "https://yaponcha-anime-cafe.uz/images/matcha.webp"],
   "logo": "https://yaponcha-anime-cafe.uz/images/yaponcha_logo.svg",
   "telephone": "+998501520359",
-  "priceRange": "25 000 – 120 000 soʻm",
   "currenciesAccepted": "UZS",
-  "paymentAccepted": "Cash, Credit Card",
-  "servesCuisine": ["Japanese", "Cafe", "Desserts", "Coffee"],
+  "servesCuisine": "Japanese",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "Oʻqchi koʻchasi, 3",
@@ -60,7 +66,25 @@
 </script>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <main style="max-width: 48rem; margin: 3rem auto; padding: 0 1rem; font-family: system-ui, sans-serif">
+      <h1>Yaponcha Anime Cafe</h1>
+      <p>Toshkentdagi yapon kafesida chasen bilan ko‘pirtirilgan matcha, qo‘lda damlangan hand drip qahva, omusubi va yaponcha shirinliklar tayyorlanadi.</p>
+      <p><a href="#menu">Menyuni ko‘rish</a> · <a href="#visit">Manzil</a></p>
+      <section id="menu">
+        <h2>Kafe menyusi</h2>
+        <p>Ichimliklar, yaponcha taomlar va shirinliklar. To‘liq menyu to‘rt tilda mavjud.</p>
+      </section>
+      <section id="visit">
+        <h2>Manzil va aloqa</h2>
+        <address>
+          Toshkent, Oʻqchi koʻchasi, 3. Xalqlar Do‘stligi metrosi yaqinida.<br>
+          <a href="tel:+998501520359">+998 50 152 03 59</a><br>
+          <a href="https://yandex.uz/maps/org/yaponcha_anime_cafe/185333215431/">Xaritada ochish</a>
+        </address>
+      </section>
+    </main>
+  </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

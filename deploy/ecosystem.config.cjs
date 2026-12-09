@@ -6,7 +6,6 @@ module.exports = {
       script: "/home/deploy/.local/bin/serve",
       interpreter: "/usr/bin/node",
       args: [
-        "--single",
         "--listen", "tcp://127.0.0.1:3000",
         "--no-clipboard",
         "--no-port-switching",
