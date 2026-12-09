@@ -1,0 +1,91 @@
+name: Test and deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: yaponcha
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DB_NAME: yaponcha
+      DB_USER: postgres
+      DB_PASSWORD: ci-postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check and test Django
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python backend/manage.py makemigrations --check --dry-run
+          python backend/manage.py test menu
+      - name: Build frontend and check the deployment script
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          test -s frontend/dist/images/yaponcha_logo.svg
+          bash -n deploy/yaponcha-deploy.sh
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: yaponcha-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - name: Promote and verify the release on the VPS
+        shell: bash
+        run: |
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer main commit is available."
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/production-ready"
+
+          for attempt in {1..50}; do
+            revision="$(curl -fsS --max-time 5 "https://yaponcha-anime-cafe.uz/revision.txt?sha=$GITHUB_SHA&attempt=$attempt" || true)"
+            if [[ "$revision" == "$GITHUB_SHA" ]]; then
+              echo "Production is serving $GITHUB_SHA."
+              exit 0
+            fi
+            sleep 10
+          done
+
+          echo "::error::VPS did not confirm the revision. Check journalctl -u yaponcha-deploy.service."
+          exit 1

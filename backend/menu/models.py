@@ -1,5 +1,7 @@
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router, transaction
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 LANGUAGES = ("uz", "ru", "en", "ja")
 
@@ -45,7 +47,31 @@ class SubCategory(MenuEntry):
             )
 
 
-class Product(MenuEntry):
+class CoverEntry(MenuEntry):
+    class Meta(MenuEntry.Meta):
+        abstract = True
+
+    def save(self, *, force_insert=False, force_update=False, using=None, update_fields=None):
+        using = using or router.db_for_write(type(self), instance=self)
+        save_options = {
+            "force_insert": force_insert, "force_update": force_update,
+            "using": using, "update_fields": update_fields,
+        }
+        if self.pk is None or (update_fields is not None and "cover" not in update_fields):
+            return super().save(**save_options)
+
+        with transaction.atomic(using=using):
+            previous = self.saved_cover(using)
+            super().save(**save_options)
+            if previous != self.cover.name:
+                delete_unused_cover(self.cover.storage, previous, using)
+
+    def saved_cover(self, using):
+        return (type(self).objects.using(using).select_for_update()
+                .filter(pk=self.pk).values_list("cover", flat=True).first())
+
+
+class Product(CoverEntry):
     class Status(models.TextChoices):
         DRAFT = "draft", "Qoralama"
         PUBLIC = "public", "Ommaviy"
@@ -75,12 +101,30 @@ class Product(MenuEntry):
             raise ValidationError({"subcategory": "Tanlangan subkategoriya ushbu kategoriyaga tegishli emas."})
 
 
-class GalleryPhoto(MenuEntry):
+class GalleryPhoto(CoverEntry):
     cover = models.ImageField("Rasm", upload_to="gallery/")
 
     class Meta(MenuEntry.Meta):
         verbose_name = "Galereya rasmi"
         verbose_name_plural = "Galereya rasmlari"
+
+
+def delete_unused_cover(storage, name, using):
+    if not name:
+        return
+
+    def remove():
+        # The seed reuses one physical file across multiple products.
+        if not any(model.objects.using(using).filter(cover=name).exists() for model in (Product, GalleryPhoto)):
+            storage.delete(name)
+
+    transaction.on_commit(remove, using=using, robust=True)
+
+
+@receiver(pre_delete, sender=Product)
+@receiver(pre_delete, sender=GalleryPhoto)
+def remove_deleted_cover(sender, instance, using, **kwargs):
+    delete_unused_cover(instance.cover.storage, instance.saved_cover(using), using)
 
 
 class OpeningHour(models.Model):

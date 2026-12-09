@@ -3,6 +3,7 @@ from copy import copy
 
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import ProtectedError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -133,6 +134,22 @@ class MenuEditor(viewsets.ModelViewSet):
             return Response({"detail": "Avval biriktirilgan mahsulotlarni boshqa bo‘limga ko‘chiring."}, status=409)
 
 
+class MediaEditor(MenuEditor):
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action in {"update", "partial_update", "destroy"}:
+            return queryset.select_for_update()
+        return queryset
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        return super().update(request, *args, **kwargs)
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        return super().destroy(request, *args, **kwargs)
+
+
 class CategoriesView(MenuEditor):
     queryset = Category.objects.all()
     serializer_class = CategoryEditor
@@ -143,7 +160,7 @@ class SubCategoriesView(MenuEditor):
     serializer_class = SubCategoryEditor
 
 
-class ProductsView(MenuEditor):
+class ProductsView(MediaEditor):
     queryset = Product.objects.all()
     serializer_class = ProductEditor
 
@@ -163,7 +180,7 @@ class OpeningHourEditor(EntrySerializer):
         fields = ("id", "weekday", "date", "is_closed", "opens_at", "closes_at")
 
 
-class GalleryView(MenuEditor):
+class GalleryView(MediaEditor):
     queryset = GalleryPhoto.objects.all()
     serializer_class = GalleryEditor
 
