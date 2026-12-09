@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy the tested Yaponcha production revision
+After=network-online.target postgresql.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/yaponcha-deploy
+StateDirectory=yaponcha-deploy
+StateDirectoryMode=0700
+TimeoutStartSec=7min

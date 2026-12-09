@@ -3,6 +3,9 @@ __pycache__/
 /backend/.venv/
 /backend/db.sqlite3
 /backend/media/
+/backend/staticfiles/
 /frontend/node_modules/
 /frontend/dist/
+/context.md
+/deployment_rejasi.md
 .env

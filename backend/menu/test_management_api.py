@@ -3,10 +3,11 @@ from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from django.test import Client, TestCase
 from PIL import Image
 
-from .models import Category
+from .models import Category, GalleryPhoto, Product
 from .tests import translations
 
 BASE = "/api/admin/"
@@ -74,5 +75,57 @@ class ManagementApiTests(TestCase):
             self.assertEqual(published.status_code, 200)
             self.assertEqual(published.json()["cover"], item["cover"])
             self.assertEqual(self.client.get("/api/menu/").json()[0]["products"][0]["id"], item["id"])
-            self.assertEqual(self.client.delete(url).status_code, 204)
+            product = Product.objects.get(pk=item["id"])
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.delete(url).status_code, 204)
+            self.assertFalse(product.cover.storage.exists(product.cover.name))
             self.assertEqual(self.client.delete(category_url).status_code, 204)
+
+    def test_shared_cover_is_deleted_only_after_the_last_use(self):
+        self.client.force_login(get_user_model().objects.get(username="owner"))
+        category = Category.objects.create(**translations("name", "Mavsumiy"))
+        with TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            image = BytesIO()
+            Image.new("RGB", (2, 2)).save(image, format="PNG")
+            first = Product.objects.create(
+                category=category, price=12000,
+                cover=SimpleUploadedFile("shared.png", image.getvalue(), "image/png"),
+                **translations("name", "Birinchi"), **translations("description", "Tavsif"),
+            )
+            second = Product.objects.create(
+                category=category, price=15000, cover=first.cover.name,
+                **translations("name", "Ikkinchi"), **translations("description", "Tavsif"),
+            )
+            cover = first.cover
+
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.delete(f"{BASE}products/{first.pk}/")
+                self.assertEqual(response.status_code, 204)
+            self.assertTrue(cover.storage.exists(cover.name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                second.cover = SimpleUploadedFile("replacement.png", image.getvalue(), "image/png")
+                second.save(update_fields=["cover"])
+            self.assertFalse(cover.storage.exists(cover.name))
+            self.assertTrue(second.cover.storage.exists(second.cover.name))
+
+    def test_gallery_file_survives_rollback_and_is_deleted_after_commit(self):
+        self.client.force_login(get_user_model().objects.get(username="owner"))
+        with TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            image = BytesIO()
+            Image.new("RGB", (2, 2)).save(image, format="PNG")
+            photo = GalleryPhoto.objects.create(
+                cover=SimpleUploadedFile("gallery.png", image.getvalue(), "image/png"),
+                **translations("name", "Galereya"),
+            )
+            url = f"{BASE}gallery/{photo.pk}/"
+            with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                with transaction.atomic():
+                    self.assertEqual(self.client.delete(url).status_code, 204)
+                    transaction.set_rollback(True)
+            self.assertEqual(callbacks, [])
+            self.assertTrue(photo.cover.storage.exists(photo.cover.name))
+
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.delete(url).status_code, 204)
+            self.assertFalse(photo.cover.storage.exists(photo.cover.name))
