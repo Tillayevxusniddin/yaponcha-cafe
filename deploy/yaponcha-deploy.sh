@@ -29,7 +29,12 @@ exec 9>"$state/lock"
 flock -n 9 || exit 0
 
 as_deploy git -C "$repo" fetch --prune --no-tags origin
-revision="$(as_deploy git -C "$repo" rev-parse --verify -q refs/remotes/origin/production-ready)" || exit 0
+bundle="$(as_deploy git -C "$repo" rev-parse --verify -q refs/remotes/origin/production-ready)" || exit 0
+if ! as_deploy git -C "$repo" cat-file -e "$bundle:frontend.tar.gz" 2>/dev/null; then
+    echo "Waiting for GitHub Actions to publish the frontend archive."
+    exit 0
+fi
+revision="$(as_deploy git -C "$repo" rev-parse "$bundle^1^{commit}")"
 previous="$(readlink -e "$root/current")"
 if [[ "$(cat "$previous/frontend/dist/revision.txt" 2>/dev/null || true)" == "$revision" ]]; then
     exit 0
@@ -67,8 +72,9 @@ test "$(as_deploy git -C "$release" rev-parse HEAD)" = "$revision"
 
 as_deploy python3 -m venv "$release/backend/.venv"
 as_deploy "$release/backend/.venv/bin/python" -m pip install -r "$release/backend/requirements.txt"
-as_deploy npm --prefix "$release/frontend" ci --include=dev
-as_deploy npm --prefix "$release/frontend" run build
+as_deploy mkdir -p "$release/frontend/dist"
+as_deploy git -C "$repo" show "$bundle:frontend.tar.gz" |
+    as_deploy tar -xzf - -C "$release/frontend/dist" --no-same-owner --no-same-permissions
 test -s "$release/frontend/dist/index.html"
 test -s "$release/frontend/dist/images/yaponcha_logo.svg"
 

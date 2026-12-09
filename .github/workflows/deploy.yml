@@ -55,6 +55,13 @@ jobs:
           npm --prefix frontend run build
           test -s frontend/dist/images/yaponcha_logo.svg
           bash -n deploy/yaponcha-deploy.sh
+          tar -czf "$RUNNER_TEMP/frontend.tar.gz" -C frontend/dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: ${{ runner.temp }}/frontend.tar.gz
+          if-no-files-found: error
+          overwrite: true
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -68,6 +75,12 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: ${{ runner.temp }}/yaponcha-dist
       - name: Promote and verify the release on the VPS
         shell: bash
         run: |
@@ -76,7 +89,25 @@ jobs:
             echo "A newer main commit is available."
             exit 0
           fi
-          git push origin "$GITHUB_SHA:refs/heads/production-ready"
+          previous="$(git ls-remote origin refs/heads/production-ready | cut -f1)"
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags origin refs/heads/production-ready
+            previous="$(git rev-parse FETCH_HEAD)"
+          fi
+
+          if [[ -z "$previous" ]] || ! git cat-file -e "$previous:frontend.tar.gz" 2>/dev/null \
+            || [[ "$(git rev-parse "$previous^1")" != "$GITHUB_SHA" ]]; then
+            archive="$(git hash-object -w "$RUNNER_TEMP/yaponcha-dist/frontend.tar.gz")"
+            tree="$(printf '100644 blob %s\tfrontend.tar.gz\n' "$archive" | git mktree)"
+            parents=(-p "$GITHUB_SHA")
+            if [[ -n "$previous" && "$previous" != "$GITHUB_SHA" ]]; then
+              parents+=(-p "$previous")
+            fi
+            bundle="$(git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit-tree "$tree" "${parents[@]}" -m "Package frontend for $GITHUB_SHA")"
+            git push origin "$bundle:refs/heads/production-ready"
+          fi
 
           for attempt in {1..50}; do
             revision="$(curl -fsS --max-time 5 "https://yaponcha-anime-cafe.uz/revision.txt?sha=$GITHUB_SHA&attempt=$attempt" || true)"
