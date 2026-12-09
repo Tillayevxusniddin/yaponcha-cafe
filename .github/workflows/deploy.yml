@@ -54,6 +54,9 @@ jobs:
           npm --prefix frontend ci
           npm --prefix frontend run build
           test -s frontend/dist/images/yaponcha_logo.svg
+          test -s frontend/dist/robots.txt
+          test -s frontend/dist/sitemap.xml
+          grep -q 'name="robots" content="noindex"' frontend/dist/admin/index.html
           bash -n deploy/yaponcha-deploy.sh
           tar -czf "$RUNNER_TEMP/frontend.tar.gz" -C frontend/dist .
       - uses: actions/upload-artifact@v4

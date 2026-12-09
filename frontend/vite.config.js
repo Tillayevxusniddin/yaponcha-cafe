@@ -6,7 +6,30 @@ const proxy = Object.fromEntries(
   ['/api', '/media', '/django-admin', '/static'].map((path) => [path, backend]),
 )
 
+function redirectAdmin({ middlewares }) {
+  middlewares.use((request, response, next) => {
+    const path = request.url.split('?')[0]
+    if (path !== '/admin') return next()
+
+    response.writeHead(308, { Location: '/admin/' + request.url.slice(path.length) })
+    response.end()
+  })
+}
+
 export default defineConfig({
+  plugins: [{
+    name: 'admin-directory',
+    configureServer: redirectAdmin,
+    configurePreviewServer: redirectAdmin,
+  }],
+  build: {
+    rollupOptions: {
+      input: {
+        site: fileURLToPath(new URL('./index.html', import.meta.url)),
+        admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
+      },
+    },
+  },
   server: {
     strictPort: true,
     proxy,
