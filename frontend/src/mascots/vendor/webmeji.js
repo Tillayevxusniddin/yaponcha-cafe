@@ -64,7 +64,7 @@ export class Creature {
 
     // spawn at random bottom position
     this.positionX = Math.random() * (window.innerWidth - this.containerWidth);
-    this.positionY = window.innerHeight - this.containerHeight;
+    this.positionY = this.floorY();
 
     this.container.style.left = `${snapToDevicePixel(this.positionX)}px`;
     this.container.style.top = `${snapToDevicePixel(this.positionY)}px`;
@@ -94,7 +94,7 @@ export class Creature {
       this.containerHeight = parseFloat(style.height);
       this.maxPos = window.innerWidth - this.containerWidth;
       this.positionX = Math.min(this.positionX, this.maxPos);
-      const floor = Math.max(0, window.innerHeight - this.containerHeight);
+      const floor = this.floorY();
       this.positionY = this.currentEdge === 'bottom' && !this.isJumping && !this.isFalling
         ? floor : Math.min(this.positionY, floor);
       this.applyEdgeOffset();
@@ -106,6 +106,10 @@ export class Creature {
     this.enableDragInteraction();
   }
 
+
+  floorY() {
+    return Math.max(0, window.innerHeight - this.containerHeight - (this.spriteConfig.bottomInset?.() ?? 0));
+  }
 
   requestAnimationFrame(callback) {
     const id = requestAnimationFrame((time) => {
@@ -242,11 +246,11 @@ export class Creature {
             break;
         case 'left':
             endX = 0;
-            endY = Math.random() * (window.innerHeight - this.containerHeight); // random vertical
+            endY = Math.random() * (this.floorY()); // random vertical
             break;
         case 'right':
             endX = window.innerWidth - this.containerWidth;
-            endY = Math.random() * (window.innerHeight - this.containerHeight); // random vertical
+            endY = Math.random() * (this.floorY()); // random vertical
             break;
     }
 
@@ -354,7 +358,7 @@ export class Creature {
 
         // clamp position to window
         this.positionX = Math.max(0, Math.min(this.positionX, window.innerWidth - this.containerWidth));
-        this.positionY = Math.max(0, Math.min(this.positionY, window.innerHeight - this.containerHeight));
+        this.positionY = Math.max(0, Math.min(this.positionY, this.floorY()));
 
         this.container.style.left = snapToDevicePixel(this.positionX) + 'px';
         this.container.style.top  = snapToDevicePixel(this.positionY) + 'px';
@@ -433,7 +437,7 @@ export class Creature {
 
         // clamp to window
         this.positionX = Math.max(0, Math.min(this.positionX, window.innerWidth - this.containerWidth));
-        this.positionY = Math.max(0, Math.min(this.positionY, window.innerHeight - this.containerHeight));
+        this.positionY = Math.max(0, Math.min(this.positionY, this.floorY()));
 
         this.container.style.left = snapToDevicePixel(this.positionX) + 'px';
         this.container.style.top  = snapToDevicePixel(this.positionY) + 'px';
@@ -486,7 +490,7 @@ export class Creature {
       this.img.src=cfg.frames[frameIndex]; 
       }, cfg.interval);
 
-    const startY=this.positionY, endY=window.innerHeight-this.containerHeight, distance=endY-startY;
+    const startY=this.positionY, endY=this.floorY(), distance=endY-startY;
     if(distance<=0){ this.clearInterval(this.frameTimer); 
       this.frameTimer=null; this.positionY=endY; 
       this.container.style.top=`${snapToDevicePixel(endY)}px`; 
@@ -572,7 +576,7 @@ export class Creature {
         return;
     }
 
-    if (!this.isJumping && this.positionY >= window.innerHeight - this.containerHeight) {
+    if (!this.isJumping && this.positionY >= this.floorY()) {
       if (Math.random() < this.spriteConfig.JUMP_CHANCE) { // decicion on wether to jump or not
         const edges = ['top', 'left', 'right']
           .filter(e => this.spriteConfig.ALLOWANCES.includes(e));
@@ -757,7 +761,7 @@ export class Creature {
       this.updateImageDirection();
 
       // flips sprites and movement direction upon reaching a wall
-      const maxY = window.innerHeight - this.containerHeight;
+      const maxY = this.floorY();
       if (this.positionY <= 0) {
         this.positionY = 0;
         this.direction = 1;

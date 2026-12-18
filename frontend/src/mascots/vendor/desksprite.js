@@ -385,7 +385,7 @@ export default (function (global) {
     }
 
     // helpers -------------------------------------------------------------------
-    function floorY() { return global.innerHeight - FLOOR_MARGIN - PET_H; }
+    function floorY() { return Math.max(0, global.innerHeight - FLOOR_MARGIN - PET_H - (cfg.bottomInset?.() ?? 0)); }
     function homeX() {
       if (screenEl) return screenEl.getBoundingClientRect().left;
       return 24;                                  // deskless: a corner near the left

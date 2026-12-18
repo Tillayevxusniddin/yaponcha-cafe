@@ -1,7 +1,10 @@
+import { orderCopy } from '../cart/orderCopy.js'
 import React, { createContext, useContext } from 'react'
 import { Select } from '../ui/components.jsx'
 import { languages, translations as siteCopy } from '../i18n.jsx'
 import translations from './translations.json'
+import { orderSecurityCopy } from './orderSecurityCopy.js'
+import iikoTranslations from './iikoTranslations.json'
 
 export const AdminLanguage = createContext(null)
 
@@ -21,7 +24,7 @@ export function interpolate(template, values) {
 
 export function useAdminCopy() {
   const { lang, setLang } = useContext(AdminLanguage)
-  const t = { ...siteCopy[lang], ...translations[lang] }
+  const t = { ...siteCopy[lang], ...translations[lang], ...iikoTranslations[lang], orderSecurity: orderSecurityCopy[lang].orderSecurity, orderSecurityDesc: orderSecurityCopy[lang].orderSecurityDesc, orders: orderCopy[lang].admin, ordersDesc: orderCopy[lang].adminDesc }
   const { numbers, dates, collator, weekdays } = formatters[lang]
   return {
     lang, setLang, t, numbers, collator, weekdays,

@@ -49,9 +49,11 @@ jobs:
           python -m pip install -r backend/requirements.txt
           python backend/manage.py makemigrations --check --dry-run
           python backend/manage.py test menu
+          python -m unittest discover -s scripts -p 'test_iiko_test_order.py'
       - name: Build frontend and check the deployment script
         run: |
           npm --prefix frontend ci
+          npm --prefix frontend test
           npm --prefix frontend run build
           test -s frontend/dist/images/yaponcha_logo.svg
           test -s frontend/dist/robots.txt

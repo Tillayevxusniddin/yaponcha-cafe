@@ -72,3 +72,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+IIKO_EXTERNAL_MENU_ID = os.environ.get("IIKO_EXTERNAL_MENU_ID", "102868").strip()
+IIKO_EXTERNAL_MENU_ORGANIZATION_ID = os.environ.get(
+    "IIKO_EXTERNAL_MENU_ORGANIZATION_ID", "49c09021-8a12-4ab1-b80e-69f44783b2ab",
+).strip()
+IIKO_EXTERNAL_MENU_PRICE_CATEGORY_ID = os.environ.get("IIKO_EXTERNAL_MENU_PRICE_CATEGORY_ID", "").strip() or None
+
+SHOPPING_CART_ENABLED = os.environ.get("SHOPPING_CART_ENABLED", "").strip().lower() == "true"
+SHOPPING_CART_TERMINAL_GROUP_ID = os.environ.get("SHOPPING_CART_TERMINAL_GROUP_ID", "").strip()
+
+CHECKOUT_ENABLED = os.environ.get("CHECKOUT_ENABLED", "").strip().lower() == "true"
+
+ORDER_SUBMISSION_ENABLED = os.environ.get("ORDER_SUBMISSION_ENABLED", "").strip().lower() == "true"
+IIKO_TABLE_ORDER_TYPE_ID = os.environ.get("IIKO_TABLE_ORDER_TYPE_ID", "").strip()
+ORDER_TRUSTED_PROXY_IPS = {ip.strip() for ip in os.environ.get("ORDER_TRUSTED_PROXY_IPS", "").split(",") if ip.strip()}
