@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { CartDialog, CartLauncher, CartProductAction, useCart } from './cart/Cart.jsx'
+import { cartCopy } from './cart/translations.js'
 import { Heading } from './CafeSections.jsx'
 import { Button, Modal } from './ui/components.jsx'
 
@@ -44,7 +46,7 @@ function ProductCard({ product, lang, t, formatPrice, onOpen }) {
   )
 }
 
-function ProductDetails({ product, close, lang, t, formatPrice }) {
+function ProductDetails({ product, close, openCart, lang, t, formatPrice, cart, copy }) {
   const dialog = useRef(null)
   if (!product) return null
 
@@ -59,6 +61,7 @@ function ProductDetails({ product, close, lang, t, formatPrice }) {
           <div className="menu-dialog-prices">
             <div className="menu-dialog-price"><b>{t.price}</b><strong>{formatPrice(product.price)}</strong></div>
           </div>
+          {cart.enabled && <CartProductAction key={product.id} productId={product.id} cart={cart} copy={copy} formatPrice={formatPrice} onOpenCart={openCart} />}
         </div>
       </div>
     </Modal>
@@ -156,9 +159,22 @@ export default function Menu({ lang, t, query, setQuery }) {
   const { status, categories, retry } = useMenu()
   const [categoryId, setCategoryId] = useState(null)
   const [product, setProduct] = useState(null)
+  const [cartOpen, setCartOpen] = useState(false)
+  const cart = useCart()
+  const copy = cartCopy[lang]
   const active = categories.find((category) => category.id === categoryId) ?? categories[0]
   const formatter = new Intl.NumberFormat({ uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US', ja: 'ja-JP' }[lang])
   const formatPrice = (price) => formatter.format(price) + ' ' + t.currency
+
+  function openCart() {
+    setProduct(null)
+    setCartOpen(true)
+  }
+
+  function closeCart() {
+    cart.order.clearNotice()
+    setCartOpen(false)
+  }
 
   function switchTab(event, index) {
     const finalIndex = categories.length - 1
@@ -173,10 +189,11 @@ export default function Menu({ lang, t, query, setQuery }) {
   const subcategories = active?.subcategories.filter((group) => group.products.length > 0) ?? []
   const hasProducts = active && (active.products.length > 0 || subcategories.length > 0)
 
-  const search = normalizeSearch(query)
-  const matches = search ? categories.flatMap((category) =>
+  const allProducts = categories.flatMap((category) =>
     [...category.products, ...category.subcategories.flatMap((group) => group.products)],
-  ).filter((item) => Object.values(item.name).some((name) => normalizeSearch(name).includes(search))) : []
+  )
+  const search = normalizeSearch(query)
+  const matches = search ? allProducts.filter((item) => Object.values(item.name).some((name) => normalizeSearch(name).includes(search))) : []
 
   return (
     <section id="menu" className="site-section site-menu" tabIndex={-1}>
@@ -232,7 +249,10 @@ export default function Menu({ lang, t, query, setQuery }) {
           </>
         )}
       </div>
-      <ProductDetails product={product} close={() => setProduct(null)} lang={lang} t={t} formatPrice={formatPrice} />
+      {cart.enabled && <CartLauncher cart={cart} copy={copy} formatPrice={formatPrice} onOpen={openCart} />}
+      {!cartOpen && <ProductDetails product={product} close={() => setProduct(null)} openCart={openCart} lang={lang} t={t} formatPrice={formatPrice} cart={cart} copy={copy} />}
+      {(cart.enabled || cart.order.attempt) && cartOpen && <CartDialog cart={cart} products={new Map(allProducts.map((item) => [item.id, item]))}
+        lang={lang} copy={copy} closeLabel={t.close} formatPrice={formatPrice} onClose={closeCart} />}
     </section>
   )
 }

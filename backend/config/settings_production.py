@@ -48,3 +48,11 @@ SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0"))
+
+# Order-access entries contain only fixed outcome codes, never request inputs.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"order_access": {"class": "logging.StreamHandler"}},
+    "loggers": {"menu.order_security_api": {"handlers": ["order_access"], "level": "INFO", "propagate": False}},
+}

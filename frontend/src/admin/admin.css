@@ -241,3 +241,29 @@ button.work-summary-card[aria-pressed="true"] { background: var(--pink-soft); }
   .work-account .work-username { display: none; }
   .work-account { justify-content: flex-end; }
 }
+
+.work-iiko { display: grid; gap: 12px; }
+.work-iiko-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+.work-iiko-stats > div, .work-iiko-product { padding: 14px; }
+.work-iiko-stats dt, .work-iiko-note, .work-iiko-product-head p, .work-iiko-prices dt { color: var(--muted); }
+.work-iiko-stats dd { margin: 4px 0 0; font-size: 1.5rem; font-weight: 700; }
+.work-iiko-product { display: grid; gap: 9px; }
+.work-iiko-product-head, .work-iiko-list li, .work-iiko-prices, .work-iiko-choices {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px;
+}
+.work-iiko-product-head, .work-iiko-list li { justify-content: space-between; }
+.work-iiko-product h2 { font: 700 1.2rem var(--ui-display); }
+.work-iiko-tag { display: inline-block; margin: 2px; border-radius: 8px; background: var(--paper); padding: 3px 7px; font-size: .82rem; }
+.work-iiko-list { display: grid; list-style: none; padding: 0; }
+.work-iiko-list li { border-top: 1px solid var(--ui-line); padding-block: 8px; overflow-wrap: anywhere; }
+.work-iiko-prices dd { margin: 0; font-weight: 700; }
+.work-iiko-prices dt { font-size: .86rem; }
+.work-iiko-choices .ui-button { white-space: normal; }
+
+.work-security { display: grid; gap: 1rem; }
+.work-security-panel { display: grid; gap: .65rem; padding: clamp(1rem, 3vw, 1.5rem); }
+.work-security-panel :is(h2, p, ul) { margin: 0; }
+.work-security-fields { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: end; }
+.work-security-fields label { display: grid; gap: .3rem; }
+.work-security-fields input { width: 100%; }
+.work-security-panel > button { justify-self: start; }
