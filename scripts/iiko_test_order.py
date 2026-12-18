@@ -13,9 +13,9 @@ from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[1]
 DIAGNOSTICS = ROOT / "diagnostics"
-sys.path.insert(0, str(DIAGNOSTICS))
-from stability_check import IikoError, connect, now  # noqa: E402
-from menu.iiko import TABLE_ORDER_CREATE, table_order_payload  # noqa: E402
+sys.path.insert(0, str(ROOT / "backend"))
+from iiko_operator_helpers import connect, now  # noqa: E402
+from menu.iiko import IikoError, TABLE_ORDER_CREATE, table_order_payload  # noqa: E402
 
 CREATE = TABLE_ORDER_CREATE
 STATUS = "/api/1/commands/status"
@@ -259,8 +259,8 @@ class Audit:
         return entry
 
 
-def expected_payload(path=DIAGNOSTICS / "test_order_payload.json"):
-    payload = load(path)
+def expected_payload(path=None):
+    payload = load(DIAGNOSTICS / "test_order_payload.json" if path is None else path)
     order = payload["order"]
     item, = order["items"]
     table_id, = order["tableIds"]
