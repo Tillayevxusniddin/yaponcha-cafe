@@ -5,7 +5,7 @@ import { interpolate, useAdminCopy } from './i18n.jsx'
 
 const pageSize = 10
 
-export function Summary({ resource, data, permissions, status, setStatus }) {
+export function Summary({ resource, data, permissions, status, setStatus, source }) {
   const { t, numbers } = useAdminCopy()
   const items = data[resource]
   const published = data.products.filter((item) => item.status === 'public').length
@@ -13,7 +13,7 @@ export function Summary({ resource, data, permissions, status, setStatus }) {
   const metrics = {
     products: [
       [t.productTotal, items.length, 'all', '▤'],
-      [t.publicTotal, published, 'public', '●'],
+      [t[source === 'iiko' ? 'storefrontVisible' : 'publicTotal'], published, 'public', '●'],
       [t.draft, items.filter((item) => item.status === 'draft').length, 'draft', '◷'],
       [t.archived, items.filter((item) => item.status === 'archived').length, 'archived', '–'],
     ],
@@ -49,7 +49,7 @@ export function Summary({ resource, data, permissions, status, setStatus }) {
   )
 }
 
-function Filters({ query, setQuery, category, setCategory, status, setStatus, categories, product, sort, selectSort, clear }) {
+function Filters({ query, setQuery, category, setCategory, status, setStatus, categories, product, sort, selectSort, clear, source, setSource }) {
   const { t, name } = useAdminCopy()
   return (
     <div className="work-filters">
@@ -57,6 +57,10 @@ function Filters({ query, setQuery, category, setCategory, status, setStatus, ca
         <input type="search" placeholder={t.searchName} aria-label={t.searchName} value={query} onChange={(event) => setQuery(event.target.value)} />
       </label>
       <div className="work-filter-options">
+        {setSource && <Select aria-label={t.storefrontSource} value={source} onChange={(event) => setSource(event.target.value)}>
+          <option value="iiko">{t.storefrontExternal}</option>
+          <option value="legacy">{t.storefrontLegacy}</option>
+        </Select>}
         {categories && (
           <Select aria-label={t.filterCategory} value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="all">{t.allCategories}</option>
@@ -65,7 +69,7 @@ function Filters({ query, setQuery, category, setCategory, status, setStatus, ca
         )}
         {product && (
           <Select aria-label={t.filterStatus} value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="all">{t.allStatuses}</option><option value="public">{t.public}</option><option value="draft">{t.draft}</option><option value="archived">{t.archived}</option>
+            <option value="all">{t.allStatuses}</option><option value="public">{t[source === 'iiko' ? 'storefrontVisible' : 'public']}</option><option value="draft">{t.draft}</option><option value="archived">{t.archived}</option>
           </Select>
         )}
         <Select className="work-mobile-sort" aria-label={t.sort} value={sort.key + ':' + sort.direction} onChange={(event) => selectSort(event.target.value)}>
@@ -105,7 +109,7 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
       <thead role="rowgroup"><tr role="row">
         {sortable(t.name, 'name')}
         {resource !== 'categories' && <th scope="col">{t.category}</th>}
-        {product ? <>{sortable(t.price, 'price')}<th scope="col">{t.status}</th></> : sortable(t.order, 'position')}
+        {product ? <>{sortable(rows[0].iiko_uuid ? t.iikoExternalPrice : t.price, 'price')}<th scope="col">{t.status}</th></> : sortable(t.order, 'position')}
         <th scope="col">{t.actions}</th>
       </tr></thead>
       <tbody role="rowgroup">
@@ -115,7 +119,8 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
               <span className="work-item">
                 {product ? (item.cover ? <img src={item.cover} alt="" loading="lazy" /> : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>) : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>}
                 <span><strong>{name(item)}</strong>
-                  {item['name_' + secondary] !== name(item) && <small lang={secondary}>{item['name_' + secondary]}</small>}
+                  {item.iiko_name && item.iiko_name !== name(item) && <small>{item.iiko_name}</small>}
+                  {!item.iiko_name && item['name_' + secondary] !== name(item) && <small lang={secondary}>{item['name_' + secondary]}</small>}
                 </span>
               </span>
             </td>
@@ -124,13 +129,15 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
             </td>}
             {product ? (
               <>
-                <td className="work-price" role="cell" data-label={t.price}>{item.iiko_managed ? <small>{t.iiko}</small> : <span>{numbers.format(item.price)} <small>{t.currency}</small></span>}</td>
-                <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{t[item.status]}</Status>{item.iiko_uuid && !item.iiko_available && <small>{t.iikoUnavailable}</small>}</td>
+                <td className="work-price" role="cell" data-label={item.iiko_uuid ? t.iikoExternalPrice : t.price}>{item.iiko_uuid ? (
+                  <span>{iikoPriceLabel(item, numbers, t.currency)}</span>
+                ) : item.iiko_managed ? <small>{t.iiko}</small> : <span>{numbers.format(item.price)} <small>{t.currency}</small></span>}</td>
+                <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{t[item.iiko_uuid && item.status === 'public' ? 'storefrontVisible' : item.status]}</Status>{item.iiko_uuid && !item.iiko_available && <small>{t.iikoUnavailable}</small>}</td>
               </>
             ) : <td role="cell" data-label={t.order}><span className="work-order">{numbers.format(item.position)}</span></td>}
             <td className="work-actions-cell" role="cell"><div className="work-row-actions">
-              {access.change && canEditRelations && item.status !== 'archived' && !item.iiko_scope && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
-              {product && access.change && item.status !== 'archived' && <button type="button" className="work-text" disabled={updating !== null} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t.publish}</button>}
+              {access.change && (canEditRelations || item.iiko_uuid) && item.status !== 'archived' && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
+              {product && access.change && item.status !== 'archived' && <button type="button" className="work-text" disabled={updating !== null || (item.iiko_uuid && !item.iiko_available && item.status !== 'public')} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t[item.iiko_uuid ? 'storefrontShow' : 'publish']}</button>}
               {access.delete && !item.iiko_managed && !item.iiko_uuid && !item.iiko_scope && item.status !== 'archived' && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
             </div></td>
           </tr>
@@ -140,6 +147,18 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
   )
 }
 
+function listedPrices(item) {
+  return (item.iiko_offers || []).filter((offer) => !offer.hidden && offer.price != null).map((offer) => Number(offer.price))
+}
+
+function iikoPriceLabel(item, numbers, currency) {
+  const prices = item.iiko_available ? listedPrices(item) : []
+  if (!prices.length) return '—'
+  const low = Math.min(...prices)
+  const high = Math.max(...prices)
+  return (low === high ? numbers.format(low) : numbers.format(low) + '–' + numbers.format(high)) + ' ' + currency
+}
+
 export default function Catalog({ resource, data, permissions, access, canEditRelations, edit, changeStatus, remove, updating }) {
   const { t, name, numbers, collator } = useAdminCopy()
   const [query, setQuery] = useState('')
@@ -147,16 +166,28 @@ export default function Catalog({ resource, data, permissions, access, canEditRe
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState({ key: 'position', direction: 1 })
   const [page, setPage] = useState(1)
+  const [source, setSource] = useState(() => data[resource].some((item) => item.iiko_uuid) ? 'iiko' : 'legacy')
   const product = resource === 'products'
+  const inSource = (item) => Boolean(item.iiko_uuid) === (source === 'iiko')
+  const categories = data.categories.filter(inSource)
+  const scoped = {
+    products: data.products.filter(inSource),
+    categories,
+    subcategories: resource === 'subcategories' ? data.subcategories
+      : data.subcategories.filter((item) => categories.some(({ id }) => id === item.category)),
+  }
   const matcher = query.trim().toLowerCase()
-  const rows = data[resource].filter((item) => (
+  const sortValue = (item) => sort.key === 'name' ? name(item)
+    : sort.key === 'price' && item.iiko_uuid ? Math.min(...listedPrices(item), Number.MAX_SAFE_INTEGER) : item[sort.key]
+  const rows = scoped[resource].filter((item) => (
     (['uz', 'ru', 'en', 'ja'].some((lang) => item['name_' + lang].toLowerCase().includes(matcher))
       || item.iiko_name?.toLowerCase().includes(matcher)
+      || item.iiko_uuid?.toLowerCase().includes(matcher)
       || item.iiko_offers?.some((offer) => offer.article.includes(matcher) || offer.sku.toLowerCase().includes(matcher)))
     && (!product || status === 'all' || item.status === status)
     && (resource === 'categories' || category === 'all' || item.category === Number(category))
   )).sort((left, right) => (
-    (collator.compare(sort.key === 'name' ? name(left) : left[sort.key], sort.key === 'name' ? name(right) : right[sort.key]) * sort.direction) || left.id - right.id
+    ((sort.key === 'name' ? collator.compare(sortValue(left), sortValue(right)) : sortValue(left) - sortValue(right)) * sort.direction) || left.id - right.id
   ))
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const activePage = Math.min(page, pages)
@@ -181,7 +212,7 @@ export default function Catalog({ resource, data, permissions, access, canEditRe
 
   return (
     <>
-      <Summary resource={resource} data={data} permissions={permissions} status={status} setStatus={updateStatus} />
+      <Summary resource={resource} data={scoped} permissions={permissions} status={status} setStatus={updateStatus} source={source} />
       <div className="ui-card work-panel">
         <Filters
           query={query} setQuery={(value) => { setQuery(value); setPage(1) }}
@@ -192,13 +223,14 @@ export default function Catalog({ resource, data, permissions, access, canEditRe
             setSort({ key, direction: Number(direction) })
             setPage(1)
           }}
-          categories={resource !== 'categories' && permissions.categories.view ? data.categories : null}
+          source={source} setSource={resource === 'subcategories' ? null : (value) => { setSource(value); clear() }}
+          categories={resource !== 'categories' && permissions.categories.view ? categories : null}
         />
         {rows.length === 0 ? (
           <div className="work-empty">
             <span className="work-empty-icon" aria-hidden="true">{resources[resource]}</span>
-            <p>{data[resource].length ? t.noMatching : t.noEntries}</p>
-            {data[resource].length > 0 && <Button variant="secondary" onClick={clear}>{t.clearFilters}</Button>}
+            <p>{scoped[resource].length ? t.noMatching : t.noEntries}</p>
+            {scoped[resource].length > 0 && <Button variant="secondary" onClick={clear}>{t.clearFilters}</Button>}
           </div>
         ) : (
           <>

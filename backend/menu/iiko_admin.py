@@ -1,5 +1,8 @@
+from io import StringIO
 from uuid import UUID
 
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -16,9 +19,10 @@ from .iiko_catalog import active_catalog, catalog_transaction, synchronize_catal
 from .iiko_external_admin import (
     external_catalog_item, external_item_info, external_sizes, external_snapshot_info, mapping_status,
 )
-from .iiko_external_menu import ExternalMenuIndex, active_external_menu, synchronize_external_menu
+from .iiko_external_menu import ExternalMenuIndex, active_external_menu, external_scope, synchronize_external_menu
 from .management_api import NAMES, permitted
 from .iiko_pricing import ORDERABLE_TYPES, SNAPSHOT_AGE, CATALOG_AGE, snapshot_fresh
+from .iiko_storefront import published_scope, scope_key
 from .models import Category, IikoCatalogItem, IikoCatalogSnapshot, IikoCatalogSyncState, IikoProductMapping, Product
 
 MAPPING = IikoProductMapping
@@ -114,7 +118,7 @@ def comparison_data(snapshot, external):
     catalog = list(snapshot.items.all()) if snapshot else []
     items = {item.product_uuid: item for item in catalog}
     scope = snapshot or external.snapshot
-    mappings = list(MAPPING.objects.filter(organization_id=scope.organization_id)
+    mappings = list(MAPPING.objects.filter(organization_id=scope.organization_id, product__iiko_uuid__isnull=True)
                     .order_by("product_id", "variant_key")) if scope else []
     by_product = {}
     for mapping in mappings:
@@ -122,6 +126,8 @@ def comparison_data(snapshot, external):
     entries = []
     for row in catalog_candidates(snapshot, catalog):
         product = row["product"]
+        if product.iiko_uuid:
+            continue
         mapped = by_product.get(product.pk, [])
         if mapped:
             comparisons = [(items.get(mapping.product_uuid), external.selection(mapping.product_uuid, mapping.size_uuid))
@@ -200,13 +206,81 @@ class IikoAdminView(viewsets.ViewSet):
             IikoCatalogSyncState.objects.filter(storefront_import_enabled=True).exists()
         ):
             raise PermissionDenied("iiko katalogi avtomatik import qilinadi.")
-        model = IikoCatalogSnapshot if self.action in {"catalog", "synchronize", "external_catalog", "synchronize_external"} else MAPPING
+        model = IikoCatalogSnapshot if self.action in {
+            "catalog", "synchronize", "external_catalog", "synchronize_external",
+            "storefront", "sync_storefront", "publish_storefront",
+        } else MAPPING
         require(request.user, model, "view")
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
         response["Cache-Control"] = "no-store"
         return response
+
+    @action(detail=False)
+    def storefront(self, request):
+        try:
+            scope = external_scope()
+        except IikoError:
+            scope = None
+        imported = Product.objects.none()
+        catalog = external = state = None
+        active_scope = published_scope()
+        if scope:
+            key = scope_key(scope)
+            catalog = active_catalog(scope["organization_id"])
+            external = active_external_menu(scope["organization_id"])
+            state = IikoCatalogSyncState.objects.filter(pk=key).first()
+            imported = Product.objects.filter(iiko_scope=key)
+        listed = imported.filter(iiko_available=True)
+        external_products = external.items.order_by().values("product_uuid").distinct().count() if external else 0
+        return Response({
+            "imported_products": imported.count(),
+            "categories": imported.order_by().values("category_id").distinct().count(),
+            "variants": external.items.filter(product_uuid__in=imported.values("iiko_uuid"))
+                .order_by().values("product_uuid", "size_uuid").distinct().count() if external else 0,
+            "listed_products": listed.count(),
+            "unavailable_products": imported.filter(iiko_available=False).count(),
+            "prepared_public": listed.filter(status=Product.Status.PUBLIC).count(),
+            "external_products": external_products,
+            "public_source": "iiko" if active_scope else "legacy",
+            "can_publish": bool(request.user.is_superuser and state and state.storefront_import_enabled
+                                and not active_scope and external_products),
+            "snapshot": snapshot_info(catalog),
+            "external_snapshot": external_snapshot_info(external),
+            "catalog_fresh": snapshot_fresh(catalog, CATALOG_AGE),
+            "external_fresh": snapshot_fresh(external, SNAPSHOT_AGE),
+            "sync_result": state.result if state else None,
+            "last_attempt_at": state.last_attempt_at if state else None,
+            "retry_at": state.retry_at if state else None,
+        })
+
+    @action(detail=False, methods=["post"], url_path="sync-storefront")
+    def sync_storefront(self, request):
+        require(request.user, IikoCatalogSnapshot, "add")
+        output = StringIO()
+        try:
+            call_command("sync_iiko_snapshots", stdout=output)
+        except CommandError:
+            return Response(status=502)
+        if not output.getvalue().startswith("iiko_sync result=success "):
+            return Response(status=409)
+        return self.storefront(request)
+
+    @action(detail=False, methods=["post"], url_path="publish-storefront")
+    def publish_storefront(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied()
+        values = serializers.Serializer(data=request.data)
+        values.fields["expected_products"] = serializers.IntegerField(min_value=1)
+        values.fields["confirm"] = serializers.ChoiceField(choices=["publish"])
+        values.is_valid(raise_exception=True)
+        try:
+            call_command("iiko_storefront", "publish", expected_products=values.validated_data["expected_products"],
+                         stdout=StringIO())
+        except CommandError:
+            return Response(status=409)
+        return self.storefront(request)
 
     @action(detail=False)
     def catalog(self, request):

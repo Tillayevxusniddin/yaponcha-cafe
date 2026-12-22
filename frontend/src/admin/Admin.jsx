@@ -141,7 +141,7 @@ function Workspace({ session, onLogout, theme }) {
         method: 'PATCH', csrf, body: { status: next },
       })
       store('products', updated)
-      setNotice({ key: next === 'public' ? 'publishedNotice' : 'hiddenNotice' })
+      setNotice({ key: item.iiko_uuid ? 'saved' : next === 'public' ? 'publishedNotice' : 'hiddenNotice' })
     } catch (error) {
       setNotice({ error })
     } finally {
@@ -196,7 +196,7 @@ function Workspace({ session, onLogout, theme }) {
           canEditRelations={canEditRelations} edit={(record) => setEditor({ record })}
           remove={setDeleting} changeStatus={changeStatus} updating={updating} />
       )}
-      {resource === 'iiko' && <IikoIntegration access={access} csrf={csrf} categories={data.categories} onImported={() => setAttempt((value) => value + 1)} />}
+      {resource === 'iiko' && <IikoIntegration access={access} csrf={csrf} onCatalogChanged={() => setAttempt((value) => value + 1)} />}
       {resource === 'orders' && <Orders access={access} csrf={csrf} />}
       {resource === 'orderSecurity' && <OrderSecurity access={access} csrf={csrf} />}
       {editor && <EditorComponent resource={resource} record={editor.record} data={data} items={data.hours} csrf={csrf} close={() => setEditor(null)} saved={saveEdited} />}

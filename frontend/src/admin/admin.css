@@ -267,3 +267,6 @@ button.work-summary-card[aria-pressed="true"] { background: var(--pink-soft); }
 .work-security-fields label { display: grid; gap: .3rem; }
 .work-security-fields input { width: 100%; }
 .work-security-panel > button { justify-self: start; }
+
+.work-source-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.work-source-info small { color: var(--muted); }

@@ -36,7 +36,7 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
   async function submit(event) {
     event.preventDefault()
     const missing = Object.keys(languages).find((key) => !isTranslated(key))
-    const incompleteDraft = fields.iiko_managed && fields.status === 'draft'
+    const incompleteDraft = product && (sourceManaged || fields.iiko_managed) && fields.status === 'draft'
     if (missing && !incompleteDraft) {
       setLanguage(missing)
       setError({ fieldsLanguage: missing })
@@ -46,8 +46,8 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
     for (const key of Object.keys(languages)) {
       const label = fields['name_' + key]?.trim()
       const description = fields['description_' + key]?.trim()
-      if (label) payload['name_' + key] = label
-      if (product && description) payload['description_' + key] = description
+      if (label || (sourceManaged && incompleteDraft)) payload['name_' + key] = label || ''
+      if (product && (description || (sourceManaged && incompleteDraft))) payload['description_' + key] = description || ''
     }
     if ((subcategory || product) && !sourceManaged) payload.category = Number(fields.category)
     let body = payload
@@ -106,9 +106,15 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
               {(product || subcategory) && !sourceManaged && (
                 <label>{t.category}<Select required value={fields.category ?? ''} onChange={(event) => assign('category', event.target.value)}>
                   <option value="">{t.choose}</option>
-                  {data.categories.map((item) => <option key={item.id} value={item.id}>{entryName(item)}</option>)}
+                  {data.categories.filter((item) => !item.iiko_uuid || item.id === record?.category)
+                    .map((item) => <option key={item.id} value={item.id}>{entryName(item)}</option>)}
                 </Select></label>
               )}
+              {sourceManaged && <div className="work-source-info">
+                <strong>{t.storefrontOriginalName}</strong>
+                <span>{fields.iiko_name || '—'}</span>
+                <small>{fields.iiko_uuid}</small>
+              </div>}
               {product && (
                 <>
                   {!sourceManaged && <label>{t.subcategory}<Select disabled={!fields.category} value={fields.subcategory ?? ''} onChange={(event) => assign('subcategory', event.target.value)}>
@@ -118,19 +124,21 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
                     ))}
                   </Select></label>}
                   {sourceManaged ? (
-                    <div className="work-iiko-note">
-                      <strong>{fields.iiko_name}</strong><br /><small>{fields.iiko_uuid}</small>
+                    <div className="work-source-info">
+                      <strong>{t.iikoExternalPrice} · {t.storefrontVariants}</strong>
                       {!fields.iiko_available && <p>{t.iikoUnavailable}</p>}
-                      <ul>{fields.iiko_offers.map((offer) => (
+                      <ul className="work-iiko-list">{fields.iiko_offers.map((offer) => (
                         <li key={offer.menu_item_size_id}>#{offer.article} · {offer.sku} · {offer.category}
-                          {offer.size_name && ' · ' + offer.size_name} · {numbers.format(offer.price)} UZS</li>
+                          {offer.size_name && ' · ' + offer.size_name} · {offer.price == null ? '—' : numbers.format(offer.price) + ' UZS'}
+                          {offer.hidden && ' · ' + t.iikoExternalHidden}
+                          {offer.modifier_groups?.length > 0 && ' · ' + t.iikoModifiers}</li>
                       ))}</ul>
                     </div>
                   ) : fields.iiko_managed
                     ? <p>{t.iikoPriceManaged}</p>
                     : <label>{t.price} ({t.currency})<input required type="number" min={0} step={1} value={fields.price ?? ''} onChange={(event) => assign('price', event.target.value)} /></label>}
-                  <label>{t.status}<Select value={fields.status} onChange={(event) => assign('status', event.target.value)}>
-                    <option value="draft">{t.draft}</option><option value="public">{t.public}</option>
+                  <label>{sourceManaged ? t.storefrontVisibility : t.status}<Select value={fields.status} onChange={(event) => assign('status', event.target.value)}>
+                    <option value="draft">{t.draft}</option><option value="public" disabled={sourceManaged && !fields.iiko_available}>{t[sourceManaged ? 'storefrontVisible' : 'public']}</option>
                   </Select></label>
                 </>
               )}
