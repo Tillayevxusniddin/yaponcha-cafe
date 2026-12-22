@@ -49,7 +49,7 @@ def session_data(request):
             },
             "orders": {"view": permitted(user, Order, "view"), "reconcile": permitted(user, Order, "reconcile")},
             "iiko": {
-                "view": permitted(user, iiko, "view"),
+                "view": permitted(user, IikoCatalogSnapshot, "view"),
                 "add": permitted(user, iiko, "add"),
                 "change": permitted(user, iiko, "change"),
                 "approve": permitted(user, iiko, "approve"),
@@ -120,15 +120,25 @@ class EntrySerializer(serializers.ModelSerializer):
 
 class CategoryEditor(EntrySerializer):
     iiko_scope = serializers.CharField(read_only=True)
+    iiko_name = serializers.SerializerMethodField()
 
-    def validate(self, attrs):
-        if self.instance and self.instance.iiko_scope:
-            raise serializers.ValidationError({"detail": "Kategoriya iiko orqali boshqariladi."})
-        return super().validate(attrs)
+    def get_iiko_name(self, instance):
+        if not instance.iiko_uuid:
+            return None
+        if "category_source_names" not in self.context:
+            from .iiko_external_menu import active_external_menu
+            from .iiko_storefront import scope_key
+
+            snapshot = active_external_menu()
+            self.context["category_source_names"] = {
+                (scope_key(vars(snapshot)), uid): name
+                for uid, name in snapshot.items.order_by().values_list("category_id", "category_name").distinct()
+            } if snapshot else {}
+        return self.context["category_source_names"].get((instance.iiko_scope, instance.iiko_uuid))
 
     class Meta:
         model = Category
-        fields = ("id", *NAMES, "position", "iiko_scope")
+        fields = ("id", *NAMES, "position", "iiko_scope", "iiko_uuid", "iiko_name")
 
 
 class SubCategoryEditor(EntrySerializer):
@@ -140,6 +150,13 @@ class SubCategoryEditor(EntrySerializer):
 class ProductEditor(EntrySerializer):
     cover = serializers.ImageField()
     iiko_managed = serializers.BooleanField(read_only=True, default=False)
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if isinstance(self.instance, Product) and self.instance.iiko_uuid:
+            for name in (*NAMES, *DESCRIPTIONS):
+                fields[name].allow_blank = True
+        return fields
 
     def validate(self, attrs):
         instance = self.instance
@@ -214,6 +231,11 @@ class MediaEditor(MenuEditor):
 class CategoriesView(MenuEditor):
     queryset = Category.objects.all()
     serializer_class = CategoryEditor
+
+    def destroy(self, request, *args, **kwargs):
+        if self.get_object().iiko_scope:
+            return Response({"detail": "Kategoriya iiko orqali boshqariladi."}, status=409)
+        return super().destroy(request, *args, **kwargs)
 
 
 class SubCategoriesView(MenuEditor):

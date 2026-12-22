@@ -36,7 +36,7 @@ def sync_storefront(snapshot):
         for offer in offers:
             categories[offer.category_id] = offer.category_name
     for uid, name in categories.items():
-        categories[uid], _ = Category.objects.update_or_create(
+        categories[uid], _ = Category.objects.get_or_create(
             iiko_scope=scope, iiko_uuid=uid,
             defaults={f"name_{language}": name[:160] for language in LANGUAGES},
         )

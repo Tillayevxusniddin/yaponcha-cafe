@@ -4,6 +4,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import transaction
@@ -11,6 +12,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from .iiko import IikoError
 from .iiko_catalog import synchronize_catalog
 from .iiko_external_menu import active_external_menu, synchronize_external_menu
 from .models import Category, IikoProductMapping, Product
@@ -158,3 +160,84 @@ class IikoStorefrontTests(TestCase):
         self.assertEqual(self.client.patch(url, {"category": self.legacy.category_id}, content_type="application/json").status_code, 400)
         self.assertEqual(self.client.patch(url, {"status": "public"}, content_type="application/json").status_code, 400)
         self.assertEqual(self.client.delete(url).status_code, 409)
+
+    def test_monitor_counts_source_variants_and_keeps_legacy_menu(self):
+        self.sync(item(price=50000), item(OTHER_ITEM, number=1, hidden=True))
+        self.run_storefront("prepare", 2)
+        self.client.force_login(self.admin)
+        report = self.client.get("/api/admin/iiko/storefront/").json()
+        self.assertEqual(report["public_source"], "legacy")
+        self.assertEqual((report["imported_products"], report["categories"], report["variants"]), (2, 1, 2))
+        self.assertEqual((report["listed_products"], report["unavailable_products"], report["prepared_public"]), (1, 1, 0))
+        self.assertEqual(self.client.get("/api/admin/iiko/statistics/").json()["pending"], 0)
+        self.assertEqual([row["id"] for row in self.menu()], [self.legacy.pk])
+
+    @patch("menu.management.commands.sync_iiko_snapshots.IikoClient")
+    def test_manual_sync_reports_failure_and_preserves_active_snapshot(self, client):
+        self.sync(item(price=50000))
+        self.run_storefront("prepare")
+        self.client.force_login(self.admin)
+        before = active_external_menu().pk
+        client.return_value.catalog_products.side_effect = IikoError("Synthetic failure")
+        response = self.client.post("/api/admin/iiko/sync-storefront/")
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(active_external_menu().pk, before)
+        self.assertEqual(self.client.get("/api/admin/iiko/storefront/").json()["sync_result"], "failed")
+        replacement = external_client(item(price=55000))
+        replacement.catalog_products.side_effect = remote_client(remote_product(defaultSalePrice=55000)).catalog_products.side_effect
+        client.return_value = replacement
+        response = self.client.post("/api/admin/iiko/sync-storefront/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["sync_result"], "success")
+        self.assertEqual(self.card().iiko_offers[0]["price"], "55000")
+        self.assertEqual(Product.objects.count(), 2)
+
+    def test_category_editor_preserves_translation_and_order_across_sync(self):
+        self.sync(item(price=50000), group_name="Original from iiko")
+        self.run_storefront("prepare")
+        category = self.card().category
+        self.client.force_login(self.admin)
+        url = f"/api/admin/categories/{category.pk}/"
+        response = self.client.patch(url, {
+            "name_uz": "Vitrina kategoriyasi", "position": 6, "iiko_uuid": str(OTHER_ITEM),
+            "iiko_name": "An attempted override",
+        }, content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["iiko_name"], "Original from iiko")
+        self.sync(item(price=50000), group_name="Renamed in iiko")
+        category_data = self.client.get(url).json()
+        self.assertEqual(category_data["iiko_uuid"], str(category.iiko_uuid))
+        self.assertEqual(category_data["iiko_name"], "Renamed in iiko")
+        self.assertEqual((category_data["name_uz"], category_data["position"]), ("Vitrina kategoriyasi", 6))
+        self.assertEqual(self.client.delete(url).status_code, 409)
+
+    def test_admin_switch_is_explicit_and_order_resolver_accepts_auto_binding(self):
+        self.sync(item(price=50000))
+        self.run_storefront("prepare")
+        product_id = self.curate()
+        url = "/api/admin/iiko/publish-storefront/"
+        confirmation = {"confirm": "publish", "expected_products": 1}
+        staff = get_user_model().objects.create_user("storefront-viewer", is_staff=True)
+        staff.user_permissions.add(Permission.objects.get(codename="view_iikocatalogsnapshot"))
+        self.client.force_login(staff)
+        self.assertEqual(self.client.get("/api/admin/iiko/storefront/").status_code, 200)
+        self.assertEqual(self.client.post(url, confirmation).status_code, 403)
+        self.assertEqual(self.client.post("/api/admin/iiko/sync-storefront/").status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"expected_products": 1}).status_code, 400)
+        self.assertEqual(self.client.post(url, {**confirmation, "expected_products": 2}).status_code, 409)
+        with self.settings(SHOPPING_CART_ENABLED=True):
+            self.assertEqual(self.client.post(url, confirmation).status_code, 409)
+        self.assertEqual([row["id"] for row in self.menu()], [self.legacy.pk])
+        response = self.client.post(url, confirmation)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["public_source"], "iiko")
+        self.assertEqual([row["id"] for row in self.menu()], [product_id])
+        self.assertFalse(self.card().iiko_mappings.get().is_approved)
+        with (self.settings(SHOPPING_CART_ENABLED=True, CHECKOUT_ENABLED=True),
+              patch("menu.checkout.fetch_stops", return_value=set()), patch("menu.checkout.IikoClient") as iiko):
+            quote = self.client.post("/api/checkout/validate/", {"items": [
+                {"product_id": product_id, "variant_key": "default", "quantity": 1},
+            ]}, content_type="application/json")
+            self.assertEqual((quote.json()["status"], quote.json()["total"]), ("review", "50000"))
+            iiko.return_value.create_table_order.assert_not_called()
