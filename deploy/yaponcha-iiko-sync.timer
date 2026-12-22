@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Yaponcha sync_iiko_snapshots periodically
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=5min
+AccuracySec=1s
+RandomizedDelaySec=5s
+
+[Install]
+WantedBy=timers.target

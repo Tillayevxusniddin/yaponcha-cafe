@@ -1,9 +1,12 @@
+import Orders from './Orders.jsx'
+import OrderSecurity from './OrderSecurity.jsx'
 import React, { useEffect, useState } from 'react'
 import { Brand, Button } from '../ui/components.jsx'
 import cover from '../../../images/matcha.webp'
 import { adminRequest, resources } from './client'
 import { DeleteDialog, Editor } from './Editor'
 import Catalog from './Catalog'
+import IikoIntegration from './IikoIntegration'
 import { GalleryCatalog, HoursCatalog, HoursEditor } from './CafeSettings'
 import { WorkspaceLayout } from './WorkspaceLayout'
 import { useTheme } from '../ui/useTheme.js'
@@ -78,7 +81,7 @@ function Login({ csrf, onLogin }) {
 function Workspace({ session, onLogout, theme }) {
   const { t, errorText, hourName, name } = useAdminCopy()
   const { username, permissions, csrf } = session
-  const available = Object.keys(resources).filter((key) => permissions[key].view)
+  const available = Object.keys(resources).filter((key) => permissions[key]?.view)
   const [resource, setResource] = useState(available[0])
   const [data, setData] = useState(empty)
   const [ready, setReady] = useState(false)
@@ -94,7 +97,7 @@ function Workspace({ session, onLogout, theme }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all(Object.keys(resources).filter((key) => permissions[key].view).map(async (key) => [
+    Promise.all(Object.keys(resources).filter((key) => !['iiko', 'orders', 'orderSecurity'].includes(key) && permissions[key]?.view).map(async (key) => [
       key, await adminRequest(key + '/', { signal: controller.signal }),
     ])).then((entries) => {
       setData({ ...empty, ...Object.fromEntries(entries) })
@@ -107,7 +110,7 @@ function Workspace({ session, onLogout, theme }) {
 
   const needsCategory = resource === 'products' || resource === 'subcategories'
   const canEditRelations = !needsCategory || permissions.categories.view
-  const canAdd = access.add && canEditRelations && (!needsCategory || data.categories.length > 0)
+  const canAdd = !['iiko', 'orders', 'orderSecurity'].includes(resource) && access.add && canEditRelations && (!needsCategory || data.categories.length > 0)
   const EditorComponent = resource === 'hours' ? HoursEditor : Editor
 
   function saveEdited(item) {
@@ -178,8 +181,8 @@ function Workspace({ session, onLogout, theme }) {
         {ready && canAdd && <Button className="work-add" onClick={() => setEditor({})}><span aria-hidden="true">+</span> {t[resource + 'Add']}</Button>}
       </div>
       {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'work-error' : 'work-success'}>{notice.error ? errorText(notice.error) : t[notice.key]}</p>}
-      {!ready && !loadError && <p role="status" className="work-empty work-panel">{t.loading}</p>}
-      {loadError && (
+      {!['iiko', 'orders', 'orderSecurity'].includes(resource) && !ready && !loadError && <p role="status" className="work-empty work-panel">{t.loading}</p>}
+      {!['iiko', 'orders', 'orderSecurity'].includes(resource) && loadError && (
         <div className="work-empty work-panel">
           <p role="alert">{errorText(loadError)}</p>
           <Button variant="secondary" onClick={() => { setLoadError(''); setAttempt(attempt + 1) }}>{t.retry}</Button>
@@ -188,11 +191,14 @@ function Workspace({ session, onLogout, theme }) {
       {ready && !entry && <p className="work-empty work-panel">{t.noAccess}</p>}
       {ready && resource === 'gallery' && <GalleryCatalog photos={data.gallery} access={access} edit={(record) => setEditor({ record })} remove={setDeleting} />}
       {ready && resource === 'hours' && <HoursCatalog items={data.hours} access={access} edit={(record) => setEditor({ record })} remove={setDeleting} />}
-      {ready && entry && resource !== 'gallery' && resource !== 'hours' && (
+      {ready && entry && !['iiko', 'orders', 'orderSecurity'].includes(resource) && resource !== 'gallery' && resource !== 'hours' && (
         <Catalog key={resource} resource={resource} data={data} permissions={permissions} access={access}
           canEditRelations={canEditRelations} edit={(record) => setEditor({ record })}
           remove={setDeleting} changeStatus={changeStatus} updating={updating} />
       )}
+      {resource === 'iiko' && <IikoIntegration access={access} csrf={csrf} />}
+      {resource === 'orders' && <Orders access={access} csrf={csrf} />}
+      {resource === 'orderSecurity' && <OrderSecurity access={access} csrf={csrf} />}
       {editor && <EditorComponent resource={resource} record={editor.record} data={data} items={data.hours} csrf={csrf} close={() => setEditor(null)} saved={saveEdited} />}
       {deleting && <DeleteDialog name={resource === 'hours' ? hourName(deleting) : name(deleting)} close={() => setDeleting(null)} remove={remove} />}
     </WorkspaceLayout>

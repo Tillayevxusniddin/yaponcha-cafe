@@ -9,3 +9,8 @@ __pycache__/
 /context.md
 /deployment_rejasi.md
 .env
+/diagnostics/
+/8f71b893-5bf9-4fbb-83f3-a0b6193f8a6a/
+/iiko-integration-handoff.md
+*.dump
+*.log

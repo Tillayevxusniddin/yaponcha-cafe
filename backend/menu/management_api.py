@@ -15,7 +15,10 @@ from rest_framework.permissions import BasePermission
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
-from .models import LANGUAGES, Category, GalleryPhoto, OpeningHour, Product, SubCategory
+from .models import (
+    Order,
+    LANGUAGES, Category, GalleryPhoto, IikoCatalogSnapshot, IikoProductMapping, OpeningHour, Product, SubCategory,
+)
 
 RESOURCES = {
     "products": Product, "categories": Category, "subcategories": SubCategory,
@@ -33,12 +36,30 @@ def permitted(user, model, action):
 
 def session_data(request):
     user = request.user
+    iiko = IikoProductMapping
     return {
         "username": user.get_username() if user.is_authenticated and user.is_staff else None,
         "csrf": get_token(request),
         "permissions": {
-            resource: {action: permitted(user, model, action) for action in ("view", "add", "change", "delete")}
-            for resource, model in RESOURCES.items()
+            "orderSecurity": {
+                "view": user.is_authenticated and user.is_staff and user.has_perm("menu.view_ordersecuritypolicy"),
+                "change": user.is_authenticated and user.is_staff and user.has_perm("menu.change_ordersecuritypolicy"),
+                "rotate": user.is_authenticated and user.is_staff and user.has_perm("menu.rotate_order_pin"),
+            },
+            "orders": {"view": permitted(user, Order, "view"), "reconcile": permitted(user, Order, "reconcile")},
+            "iiko": {
+                "view": permitted(user, iiko, "view"),
+                "add": permitted(user, iiko, "add"),
+                "change": permitted(user, iiko, "change"),
+                "approve": permitted(user, iiko, "approve"),
+                "catalog": permitted(user, IikoCatalogSnapshot, "view"),
+                "sync": (permitted(user, IikoCatalogSnapshot, "view")
+                         and permitted(user, IikoCatalogSnapshot, "add")),
+            },
+            **{
+                resource: {action: permitted(user, model, action) for action in ("view", "add", "change", "delete")}
+                for resource, model in RESOURCES.items()
+            },
         },
     }
 

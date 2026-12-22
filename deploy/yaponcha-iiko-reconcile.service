@@ -1,0 +1,20 @@
+[Unit]
+Description=Yaponcha reconcile_iiko_orders
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=yaponcha
+Group=yaponcha
+WorkingDirectory=/srv/yaponcha/current/backend
+Environment=DJANGO_SETTINGS_MODULE=config.settings_production
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/srv/yaponcha/current/backend/.venv/bin/python manage.py reconcile_iiko_orders
+TimeoutStartSec=3min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0027
