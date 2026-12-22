@@ -21,6 +21,7 @@ export function Checkout({ cart, products, lang, cartCopy, formatPrice, onBack }
     ...line, product_id: line.productId, variant_key: line.variantKey,
     name: products.get(line.productId)?.name,
     unit_price: cart.offers.get(lineKey(line.productId, line.variantKey))?.unit_price,
+    variant_label: cart.offers.get(lineKey(line.productId, line.variantKey))?.variant_label,
   }))
 
   async function validate(event) {
@@ -60,7 +61,7 @@ export function Checkout({ cart, products, lang, cartCopy, formatPrice, onBack }
           {lines.map((line) => (
             <li key={lineKey(line.product_id, line.variant_key)} className="menu-cart-line">
               <span>{line.name?.[lang] ?? '#' + line.product_id}
-                {line.variant_key !== 'default' && (' · ' + (cartCopy[line.variant_key] ?? line.variant_key))}
+                {line.variant_key !== 'default' && (' · ' + (line.variant_label ?? cartCopy[line.variant_key] ?? line.variant_key))}
               </span>
               <strong>{line.quantity} × {line.unit_price == null ? '—' : formatPrice(line.unit_price)}</strong>
             </li>

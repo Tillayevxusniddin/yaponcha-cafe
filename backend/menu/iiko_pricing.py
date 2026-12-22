@@ -1,10 +1,12 @@
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 
 from .iiko_catalog import active_catalog
 from .iiko_external_menu import ExternalMenuIndex, active_external_menu
-from .models import IikoProductMapping, Product
+from .iiko_storefront import public_products, published_scope, scope_key
+from .models import IikoProductMapping
 
 ORDERABLE_TYPES = {"DISH", "GOODS"}
 SNAPSHOT_AGE = timedelta(minutes=15)
@@ -33,14 +35,25 @@ def current_pricing():
     return (catalog if snapshot_fresh(catalog, CATALOG_AGE, now) else None), external
 
 
+def variant_label(mapping):
+    if not mapping.size_uuid:
+        return None
+    size = str(mapping.size_uuid)
+    return next((offer["size_name"] for offer in mapping.product.iiko_offers
+                 if offer["size_uuid"] == size and offer["size_name"] and not offer["hidden"]), None)
+
+
 def catalog_variants(snapshot, external):
     """Yield (mapping, effective UZS unit price) for supported Common offers."""
     if not snapshot or not external.snapshot:
         return
     catalog = {item.product_uuid: item for item in snapshot.items.all()}
+    scope = published_scope()
+    if scope and scope != scope_key(vars(external.snapshot)):
+        return
+    eligibility = Q(product__iiko_uuid__isnull=False) if scope else Q(is_approved=True, catalog_review_reason="")
     mappings = IikoProductMapping.objects.filter(
-        organization_id=snapshot.organization_id, is_approved=True, catalog_review_reason="",
-        product__status=Product.Status.PUBLIC,
+        eligibility, organization_id=snapshot.organization_id, product__in=public_products(scope),
     ).select_related("product").order_by("product_id", "variant_key")
     for mapping in mappings:
         base = catalog.get(mapping.product_uuid)
@@ -52,6 +65,11 @@ def catalog_variants(snapshot, external):
                 or base.requires_modifiers):
             continue
         size_id = str(mapping.size_uuid) if mapping.size_uuid else None
+        if scope and (mapping.product.iiko_uuid != mapping.product_uuid or any(
+            row["special"] and row["size_uuid"] == size_id and not row["hidden"]
+            for row in mapping.product.iiko_offers
+        )):
+            continue
         if (base.sizes or size_id) and not any(size["id"] == size_id for size in base.sizes):
             continue
         if (price := common_price(base, offer)) is not None:

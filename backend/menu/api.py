@@ -1,6 +1,7 @@
 from collections import defaultdict
 
 from django.db.models import Prefetch, Q
+from django.utils.functional import cached_property
 from django.utils.timezone import localdate
 from rest_framework import serializers
 from rest_framework.generics import ListAPIView
@@ -10,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .iiko_pricing import catalog_variants, current_pricing
+from .iiko_storefront import public_products, published_scope
 from .models import LANGUAGES, Category, GalleryPhoto, IikoProductMapping, OpeningHour, Product, SubCategory
 
 
@@ -30,7 +32,7 @@ class ProductSerializer(MenuEntrySerializer):
     price = serializers.SerializerMethodField()
 
     def get_price(self, product):
-        return self.context.get("iiko_prices", {}).get(product.pk, product.price)
+        return self.context.get("iiko_prices", {}).get(product.pk, None if product.iiko_uuid else product.price)
 
     def get_description(self, product):
         return translations(product, "description")
@@ -66,10 +68,14 @@ class MenuView(ListAPIView):
     authentication_classes = ()
     renderer_classes = (JSONRenderer,)
 
+    @cached_property
+    def storefront_scope(self):
+        return published_scope()
+
     def get_serializer_context(self):
         context = super().get_serializer_context()
         prices = dict.fromkeys(IikoProductMapping.objects.filter(
-            product__status=Product.Status.PUBLIC,
+            product__in=public_products(self.storefront_scope),
         ).values_list("product_id", flat=True))
         if prices:
             catalog, external = current_pricing()
@@ -81,11 +87,14 @@ class MenuView(ListAPIView):
         return context
 
     def get_queryset(self):
-        products = Product.objects.filter(status=Product.Status.PUBLIC)
+        products = public_products(self.storefront_scope)
         subcategories = SubCategory.objects.prefetch_related(
             Prefetch("products", queryset=products, to_attr="public_products")
         )
-        return Category.objects.prefetch_related(
+        categories = Category.objects.filter(iiko_scope=self.storefront_scope)
+        if self.storefront_scope:
+            categories = categories.filter(products__in=products).distinct()
+        return categories.prefetch_related(
             Prefetch("products", queryset=products.filter(subcategory__isnull=True), to_attr="public_products"),
             Prefetch("subcategories", queryset=subcategories),
         )

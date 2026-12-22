@@ -1,5 +1,8 @@
 {
   "uz": {
+    "archived": "Arxivlangan",
+    "iikoUnavailable": "iiko menyusida mavjud emas",
+    "iikoAutoBound": "Avtomatik bog‘langan",
     "iikoPriceManaged": "iiko narxi tasdiqlangan taklifdan olinadi.",
     "iikoCommonPrice": "Common uchun iiko narxi",
     "iikoPriceConflict": "iiko narxlari mos emas yoki tasdiqlanmagan",
@@ -72,6 +75,9 @@
     "iikoExternalSync": "Tashqi menyuni sinxronlash"
   },
   "ru": {
+    "archived": "В архиве",
+    "iikoUnavailable": "Нет в меню iiko",
+    "iikoAutoBound": "Связано автоматически",
     "iikoPriceManaged": "Цена берётся из подтверждённого предложения iiko.",
     "iikoCommonPrice": "Цена iiko для Common",
     "iikoPriceConflict": "Цена iiko не совпадает или не проверена",
@@ -144,6 +150,9 @@
     "iikoExternalSync": "Синхронизировать внешнее меню"
   },
   "en": {
+    "archived": "Archived",
+    "iikoUnavailable": "Unavailable in iiko",
+    "iikoAutoBound": "Automatically linked",
     "iikoPriceManaged": "Pricing comes from the approved iiko offer.",
     "iikoCommonPrice": "iiko price for Common",
     "iikoPriceConflict": "iiko price differs or is unverified",
@@ -216,6 +225,9 @@
     "iikoExternalSync": "Sync external menu"
   },
   "ja": {
+    "archived": "アーカイブ済み",
+    "iikoUnavailable": "iiko メニューで利用できません",
+    "iikoAutoBound": "自動連携済み",
     "iikoPriceManaged": "承認済みのiikoオファーの価格を使用します。",
     "iikoCommonPrice": "Commonのiiko価格",
     "iikoPriceConflict": "iikoの価格が不一致または未確認です",

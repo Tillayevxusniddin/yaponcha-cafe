@@ -5,11 +5,12 @@ import { languages } from '../i18n.jsx'
 import { interpolate, useAdminCopy } from './i18n.jsx'
 
 export function Editor({ resource, record, data, csrf, close, saved }) {
-  const { lang, t, name: entryName, errorText } = useAdminCopy()
+  const { lang, t, name: entryName, errorText, numbers } = useAdminCopy()
   const product = resource === 'products'
   const subcategory = resource === 'subcategories'
   const gallery = resource === 'gallery'
   const withCover = gallery || product
+  const sourceManaged = Boolean(record?.iiko_uuid)
   const [fields, setFields] = useState(() => ({ position: 0, status: 'draft', ...record, cover: undefined }))
   const [language, setLanguage] = useState(lang)
   const [file, setFile] = useState(null)
@@ -48,11 +49,11 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
       if (label) payload['name_' + key] = label
       if (product && description) payload['description_' + key] = description
     }
-    if (subcategory || product) payload.category = Number(fields.category)
+    if ((subcategory || product) && !sourceManaged) payload.category = Number(fields.category)
     let body = payload
     if (withCover) {
       body = new FormData()
-      const values = product ? { ...payload, subcategory: fields.subcategory || '', ...(!fields.iiko_managed && { price: fields.price }), status: fields.status } : payload
+      const values = product ? { ...payload, ...(!sourceManaged && { subcategory: fields.subcategory || '' }), ...(!fields.iiko_managed && { price: fields.price }), status: fields.status } : payload
       Object.entries(values).forEach(([key, value]) => body.set(key, value))
       if (file) body.set('cover', file)
     }
@@ -102,7 +103,7 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
           <div className="work-form-section">
             <h3>{gallery ? t.photoSettings : t.menuSettings}</h3>
             <div className="work-fields">
-              {(product || subcategory) && (
+              {(product || subcategory) && !sourceManaged && (
                 <label>{t.category}<Select required value={fields.category ?? ''} onChange={(event) => assign('category', event.target.value)}>
                   <option value="">{t.choose}</option>
                   {data.categories.map((item) => <option key={item.id} value={item.id}>{entryName(item)}</option>)}
@@ -110,13 +111,22 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
               )}
               {product && (
                 <>
-                  <label>{t.subcategory}<Select disabled={!fields.category} value={fields.subcategory ?? ''} onChange={(event) => assign('subcategory', event.target.value)}>
+                  {!sourceManaged && <label>{t.subcategory}<Select disabled={!fields.category} value={fields.subcategory ?? ''} onChange={(event) => assign('subcategory', event.target.value)}>
                     <option value="">{t.noSubcategory}</option>
                     {data.subcategories.filter((item) => item.category === Number(fields.category)).map((item) => (
                       <option key={item.id} value={item.id}>{entryName(item)}</option>
                     ))}
-                  </Select></label>
-                  {fields.iiko_managed
+                  </Select></label>}
+                  {sourceManaged ? (
+                    <div className="work-iiko-note">
+                      <strong>{fields.iiko_name}</strong><br /><small>{fields.iiko_uuid}</small>
+                      {!fields.iiko_available && <p>{t.iikoUnavailable}</p>}
+                      <ul>{fields.iiko_offers.map((offer) => (
+                        <li key={offer.menu_item_size_id}>#{offer.article} · {offer.sku} · {offer.category}
+                          {offer.size_name && ' · ' + offer.size_name} · {numbers.format(offer.price)} UZS</li>
+                      ))}</ul>
+                    </div>
+                  ) : fields.iiko_managed
                     ? <p>{t.iikoPriceManaged}</p>
                     : <label>{t.price} ({t.currency})<input required type="number" min={0} step={1} value={fields.price ?? ''} onChange={(event) => assign('price', event.target.value)} /></label>}
                   <label>{t.status}<Select value={fields.status} onChange={(event) => assign('status', event.target.value)}>

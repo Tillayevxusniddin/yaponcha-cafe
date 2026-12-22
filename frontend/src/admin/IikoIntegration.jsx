@@ -249,15 +249,15 @@ function ProductComparison({ entry, access, busy, open, decide }) {
                   <br />{item ? <CatalogLabel item={item} /> : <small>{mapping.product_uuid}</small>}
                   <OfferDetails offer={mapping.external} />
                   <ComparisonPrice product={product} item={item} offer={mapping.external} />
-                  <small>{t[statuses[mapping.mapping_status]]}
+                  <small>{product.iiko_uuid ? t.iikoAutoBound : t[statuses[mapping.mapping_status]]}
                     {(mapping.catalog_review_reason || mapping.review_reason) && ' · ' + t[reviewLabels[mapping.catalog_review_reason || mapping.review_reason]]}</small>
                 </div>
                 <div className="work-iiko-choices">
-                  {access.change && <Button variant="secondary" disabled={busy} onClick={() => open(entry, mapping)}>{t.edit}</Button>}
-                  {access.approve && mapping.external.can_confirm && mapping.mapping_status !== 'confirmed' && (
+                  {access.change && !product.iiko_uuid && product.status !== 'archived' && <Button variant="secondary" disabled={busy} onClick={() => open(entry, mapping)}>{t.edit}</Button>}
+                  {access.approve && !product.iiko_uuid && product.status !== 'archived' && mapping.external.can_confirm && mapping.mapping_status !== 'confirmed' && (
                     <Button variant="secondary" disabled={busy} onClick={() => decide(mapping, 'approve')}>{t.iikoApprove}</Button>
                   )}
-                  {access.approve && mapping.is_approved && (
+                  {access.approve && !product.iiko_uuid && product.status !== 'archived' && mapping.is_approved && (
                     <Button variant="secondary" disabled={busy} onClick={() => decide(mapping, 'revoke')}>{t.iikoRevoke}</Button>
                   )}
                 </div>
@@ -266,7 +266,7 @@ function ProductComparison({ entry, access, busy, open, decide }) {
           })}
         </ul>
       )}
-      {access.add && <Button variant="secondary" disabled={busy} onClick={() => open(entry)}>{t.iikoMap}</Button>}
+      {access.add && !product.iiko_uuid && product.status !== 'archived' && <Button variant="secondary" disabled={busy} onClick={() => open(entry)}>{t.iikoMap}</Button>}
     </article>
   )
 }
@@ -457,7 +457,7 @@ export default function IikoIntegration({ access, csrf, categories, onImported }
       {visible?.map((entry) => (
         <React.Fragment key={entry.product.id}>
         {access.add && stats?.catalog_fresh && stats?.external_fresh && entry.classification === 'exact'
-          && !entry.variant_review && !entry.mappings.length && entry.candidates[0]?.external.availability === 'listed' &&
+          && !entry.product.iiko_uuid && entry.product.status !== 'archived' && !entry.variant_review && !entry.mappings.length && entry.candidates[0]?.external.availability === 'listed' &&
           <label><input type="checkbox" checked={Boolean(bulk[entry.product.id])}
             onChange={(event) => setBulk((current) => {
               const next = { ...current }

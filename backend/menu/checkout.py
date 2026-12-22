@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from .api import translations
 from .cart import fetch_stops
-from .iiko_pricing import catalog_variants, current_pricing
+from .iiko_pricing import catalog_variants, current_pricing, variant_label
 from .iiko import IikoClient, IikoError
 
 QUOTE_SALT = "menu.checkout.quote.v1"
@@ -92,7 +92,8 @@ def validate_checkout(data, *, client=None):
         subtotal = price * line["quantity"]
         total += subtotal
         rows.append({**line, "name": translations(mapping.product, "name"),
-                     "unit_price": str(price), "subtotal": str(subtotal)})
+                     "unit_price": str(price), "subtotal": str(subtotal),
+                     **({"variant_label": label} if (label := variant_label(mapping)) else {})})
     try:
         terminal = UUID(settings.SHOPPING_CART_TERMINAL_GROUP_ID)
         stops = fetch_stops(org, terminal, client=client if client is not None else IikoClient(lambda *_: None, timeout=3))

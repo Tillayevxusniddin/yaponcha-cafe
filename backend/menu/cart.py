@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from .iiko import IikoClient, IikoError
 from .iiko_catalog import catalog_uuid
 from .iiko_external_menu import object_list
-from .iiko_pricing import catalog_variants, current_pricing
+from .iiko_pricing import catalog_variants, current_pricing, variant_label
 
 
 def require_live_terminal(organization, terminal, client):
@@ -99,7 +99,8 @@ class CartCatalogView(APIView):
         except (ValueError, IikoError):
             return Response(result)
         result["items"] = [
-            {"product_id": mapping.product_id, "variant_key": mapping.variant_key, "unit_price": price}
+            {"product_id": mapping.product_id, "variant_key": mapping.variant_key, "unit_price": price,
+             **({"variant_label": label} if (label := variant_label(mapping)) else {})}
             for mapping, price in variants
             if (mapping.product_uuid, None) not in stops and (mapping.product_uuid, mapping.size_uuid) not in stops
         ]

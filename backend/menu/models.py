@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.validators import RegexValidator
 from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
@@ -26,7 +27,11 @@ class MenuEntry(models.Model):
 
 
 class Category(MenuEntry):
+    iiko_scope = models.CharField(max_length=180, blank=True, editable=False)
+    iiko_uuid = models.UUIDField(null=True, editable=False)
+
     class Meta(MenuEntry.Meta):
+        constraints = [models.UniqueConstraint(fields=("iiko_scope", "iiko_uuid"), name="storefront_iiko_category_key")]
         verbose_name = "Kategoriya"
         verbose_name_plural = "Kategoriyalar"
 
@@ -79,6 +84,7 @@ class Product(CoverEntry):
     class Status(models.TextChoices):
         DRAFT = "draft", "Qoralama"
         PUBLIC = "public", "Ommaviy"
+        ARCHIVED = "archived", "Arxivlangan"
 
     category = models.ForeignKey(
         Category, verbose_name="Kategoriya", related_name="products", on_delete=models.PROTECT
@@ -93,9 +99,15 @@ class Product(CoverEntry):
     description_ja = models.TextField("Tavsif (JA)")
     price = models.PositiveIntegerField("Narx (so‘m)")
     cover = models.ImageField("Muqova rasmi", upload_to="products/")
-    status = models.CharField("Holat", max_length=6, choices=Status.choices, default=Status.DRAFT)
+    status = models.CharField("Holat", max_length=8, choices=Status.choices, default=Status.DRAFT)
+    iiko_scope = models.CharField(max_length=180, blank=True, editable=False)
+    iiko_uuid = models.UUIDField(null=True, editable=False)
+    iiko_name = models.CharField(max_length=255, blank=True, editable=False)
+    iiko_offers = models.JSONField(default=list, blank=True, editable=False)
+    iiko_available = models.BooleanField(default=False, editable=False)
 
     class Meta(MenuEntry.Meta):
+        constraints = [models.UniqueConstraint(fields=("iiko_scope", "iiko_uuid"), name="storefront_iiko_product_key")]
         verbose_name = "Mahsulot"
         verbose_name_plural = "Mahsulotlar"
 
@@ -103,6 +115,16 @@ class Product(CoverEntry):
         super().clean()
         if self.subcategory_id and self.category_id != self.subcategory.category_id:
             raise ValidationError({"subcategory": "Tanlangan subkategoriya ushbu kategoriyaga tegishli emas."})
+        if self.pk and self.status != self.Status.ARCHIVED and type(self).objects.filter(
+            pk=self.pk, status=self.Status.ARCHIVED,
+        ).exists():
+            raise ValidationError({"status": "Arxivdagi mahsulot saqlanadi."})
+        if self.iiko_uuid and self.status == self.Status.PUBLIC:
+            if not self.cover or any(
+                not getattr(self, f"{field}_{language}").strip()
+                for field in ("name", "description") for language in LANGUAGES
+            ):
+                raise ValidationError({"status": "Nashr qilishdan oldin rasm, tarjima va tavsiflarni to‘ldiring."})
 
 
 class GalleryPhoto(CoverEntry):
@@ -128,6 +150,8 @@ def delete_unused_cover(storage, name, using):
 @receiver(pre_delete, sender=Product)
 @receiver(pre_delete, sender=GalleryPhoto)
 def remove_deleted_cover(sender, instance, using, **kwargs):
+    if sender is Product and (instance.iiko_uuid or instance.status == Product.Status.ARCHIVED):
+        raise ProtectedError("Saqlanadigan katalog mahsuloti.", [instance])
     delete_unused_cover(instance.cover.storage, instance.saved_cover(using), using)
 
 
@@ -442,6 +466,8 @@ class IikoCatalogSyncState(models.Model):
     retry_at = models.DateTimeField(null=True)
     result = models.CharField(max_length=24)
     rate_limit_count = models.PositiveSmallIntegerField(default=0)
+    storefront_import_enabled = models.BooleanField(default=False)
+    storefront_published_at = models.DateTimeField(null=True)
 
 
 class OrderSecurityPolicy(models.Model):
