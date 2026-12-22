@@ -28,7 +28,7 @@ export function useAdminCopy() {
   const { numbers, dates, collator, weekdays } = formatters[lang]
   return {
     lang, setLang, t, numbers, collator, weekdays,
-    name: (entry) => entry['name_' + lang] || entry.name_uz,
+    name: (entry) => entry['name_' + lang] || entry.name_uz || entry.iiko_name,
     hourName: (item) => item.weekday === null ? dates.format(new Date(item.date + 'T12:00:00Z')) : weekdays[item.weekday],
     errorText: (error) => typeof error === 'string' ? t[error] : t[error?.translationKey || 'requestFailed'],
   }

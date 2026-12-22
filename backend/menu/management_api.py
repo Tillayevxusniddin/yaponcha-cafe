@@ -17,7 +17,7 @@ from rest_framework.response import Response
 
 from .models import (
     Order,
-    LANGUAGES, Category, GalleryPhoto, IikoCatalogSnapshot, IikoProductMapping, OpeningHour, Product, SubCategory,
+    LANGUAGES, Category, GalleryPhoto, IikoCatalogSnapshot, IikoCatalogSyncState, IikoProductMapping, OpeningHour, Product, SubCategory,
 )
 
 RESOURCES = {
@@ -37,6 +37,7 @@ def permitted(user, model, action):
 def session_data(request):
     user = request.user
     iiko = IikoProductMapping
+    automated = IikoCatalogSyncState.objects.filter(storefront_import_enabled=True).exists() if user.is_staff else False
     return {
         "username": user.get_username() if user.is_authenticated and user.is_staff else None,
         "csrf": get_token(request),
@@ -53,12 +54,16 @@ def session_data(request):
                 "change": permitted(user, iiko, "change"),
                 "approve": permitted(user, iiko, "approve"),
                 "catalog": permitted(user, IikoCatalogSnapshot, "view"),
-                "import_drafts": permitted(user, Product, "add") and permitted(user, iiko, "add"),
+                "import_drafts": not automated and permitted(user, Product, "add") and permitted(user, iiko, "add"),
                 "sync": (permitted(user, IikoCatalogSnapshot, "view")
                          and permitted(user, IikoCatalogSnapshot, "add")),
             },
             **{
-                resource: {action: permitted(user, model, action) for action in ("view", "add", "change", "delete")}
+                resource: {
+                    action: permitted(user, model, action)
+                    and not (resource == "products" and action == "add" and automated)
+                    for action in ("view", "add", "change", "delete")
+                }
                 for resource, model in RESOURCES.items()
             },
         },
@@ -114,9 +119,16 @@ class EntrySerializer(serializers.ModelSerializer):
 
 
 class CategoryEditor(EntrySerializer):
+    iiko_scope = serializers.CharField(read_only=True)
+
+    def validate(self, attrs):
+        if self.instance and self.instance.iiko_scope:
+            raise serializers.ValidationError({"detail": "Kategoriya iiko orqali boshqariladi."})
+        return super().validate(attrs)
+
     class Meta:
         model = Category
-        fields = ("id", *NAMES, "position")
+        fields = ("id", *NAMES, "position", "iiko_scope")
 
 
 class SubCategoryEditor(EntrySerializer):
@@ -131,10 +143,23 @@ class ProductEditor(EntrySerializer):
 
     def validate(self, attrs):
         instance = self.instance
-        if instance and instance.iiko_mappings.exists():
+        if not instance and IikoCatalogSyncState.objects.filter(storefront_import_enabled=True).exists():
+            raise serializers.ValidationError({"detail": "Mahsulot iiko orqali yaratiladi."})
+        if instance and instance.status == Product.Status.ARCHIVED:
+            raise serializers.ValidationError({"detail": "Arxivdagi mahsulot saqlanadi."})
+        if attrs.get("status") == Product.Status.ARCHIVED:
+            raise serializers.ValidationError({"status": "Arxivlash katalogni almashtirish orqali bajariladi."})
+        if instance and instance.iiko_uuid and (
+            attrs.get("category", instance.category).pk != instance.category_id
+            or getattr(attrs.get("subcategory", instance.subcategory), "pk", None) != instance.subcategory_id
+        ):
+            raise serializers.ValidationError({"category": "Kategoriya iiko orqali boshqariladi."})
+        if instance and (instance.iiko_uuid or instance.iiko_mappings.exists()):
             if "price" in attrs and attrs["price"] != instance.price:
                 raise serializers.ValidationError({"price": "Bog‘langan mahsulot narxi iiko orqali boshqariladi."})
             if instance.status == Product.Status.DRAFT and attrs.get("status") == Product.Status.PUBLIC:
+                if instance.iiko_uuid and not instance.iiko_available:
+                    raise serializers.ValidationError({"status": "Taklif iiko menyusida mavjud emas."})
                 if not attrs.get("cover", instance.cover):
                     raise serializers.ValidationError({"cover": "Nashr qilishdan oldin rasm yuklang."})
                 if any(not attrs.get(field, getattr(instance, field)).strip() for field in (*NAMES, *DESCRIPTIONS)):
@@ -143,7 +168,8 @@ class ProductEditor(EntrySerializer):
 
     class Meta:
         model = Product
-        fields = ("id", *NAMES, *DESCRIPTIONS, "position", "category", "subcategory", "price", "cover", "status", "iiko_managed")
+        fields = ("id", *NAMES, *DESCRIPTIONS, "position", "category", "subcategory", "price", "cover", "status",
+                  "iiko_managed", "iiko_uuid", "iiko_name", "iiko_offers", "iiko_available")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -201,7 +227,8 @@ class ProductsView(MediaEditor):
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
-        if self.get_object().iiko_managed:
+        item = self.get_object()
+        if item.iiko_managed or item.iiko_uuid or item.status == Product.Status.ARCHIVED:
             return Response({"detail": "Bog‘langan mahsulotni qoralamaga o‘tkazing."}, status=409)
         return super().destroy(request, *args, **kwargs)
 

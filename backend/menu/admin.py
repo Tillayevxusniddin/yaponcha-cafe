@@ -13,6 +13,9 @@ class CategoryAdmin(admin.ModelAdmin):
     list_display = ("name_uz", "position")
     search_fields = NAME_FIELDS
 
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.iiko_scope) and super().has_change_permission(request, obj)
+
 
 @admin.register(SubCategory)
 class SubCategoryAdmin(admin.ModelAdmin):
@@ -29,10 +32,22 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ("status", "category", "subcategory")
     search_fields = NAME_FIELDS
     list_select_related = ("category", "subcategory", "subcategory__category")
+
     def get_readonly_fields(self, request, obj=None):
+        if obj and obj.iiko_uuid:
+            return ("price", "category", "subcategory", "iiko_name", "iiko_uuid", "iiko_offers")
         if obj and obj.iiko_mappings.exists():
             return ("price",)
         return super().get_readonly_fields(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.status == Product.Status.ARCHIVED) and super().has_change_permission(request, obj)
+
+    def get_fieldsets(self, request, obj=None):
+        fields = super().get_fieldsets(request, obj)
+        if obj and obj.iiko_uuid:
+            return (*fields, ("iiko", {"fields": ("iiko_name", "iiko_uuid", "iiko_offers")}))
+        return fields
 
     fieldsets = (
         (None, {"fields": ("category", "subcategory", "price", "cover", "status", "position")}),

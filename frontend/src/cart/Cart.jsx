@@ -105,8 +105,8 @@ export function CartProductAction({ productId, cart, copy, formatPrice, onOpenCa
         setAdded('')
       }}>
         <option value="">{copy.choose}</option>
-        {variants.map(({ variant_key, unit_price }) => (
-          <option value={variant_key} key={variant_key}>{copy[variant_key] ?? variant_key} · {formatPrice(unit_price)}</option>
+        {variants.map(({ variant_key, variant_label, unit_price }) => (
+          <option value={variant_key} key={variant_key}>{variant_label ?? copy[variant_key] ?? variant_key} · {formatPrice(unit_price)}</option>
         ))}
       </Select>}
       <div className="menu-cart-action-buttons">
@@ -147,7 +147,7 @@ export function CartDialog({ cart, products, lang, copy, closeLabel, formatPrice
               <li key={key} className="menu-cart-line">
                 <div>
                   <strong>{name}</strong>
-                  {line.variantKey !== 'default' && <small>{copy[line.variantKey] ?? line.variantKey}</small>}
+                  {line.variantKey !== 'default' && <small>{offer?.variant_label ?? copy[line.variantKey] ?? line.variantKey}</small>}
                   <span>{offer ? formatPrice(offer.unit_price) : copy.unavailable}</span>
                 </div>
                 <div className="menu-cart-stepper">

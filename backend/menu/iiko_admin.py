@@ -19,7 +19,7 @@ from .iiko_external_admin import (
 from .iiko_external_menu import ExternalMenuIndex, active_external_menu, synchronize_external_menu
 from .management_api import NAMES, permitted
 from .iiko_pricing import ORDERABLE_TYPES, SNAPSHOT_AGE, CATALOG_AGE, snapshot_fresh
-from .models import Category, IikoCatalogItem, IikoCatalogSnapshot, IikoProductMapping, Product
+from .models import Category, IikoCatalogItem, IikoCatalogSnapshot, IikoCatalogSyncState, IikoProductMapping, Product
 
 MAPPING = IikoProductMapping
 
@@ -169,6 +169,7 @@ def comparison_row(row, items, external):
     return {
         "product": {
             "id": product.pk, "price": product.price, "status": product.status,
+            "iiko_uuid": product.iiko_uuid, "iiko_name": product.iiko_name,
             **{field: getattr(product, field) for field in NAMES},
             "category": {field: getattr(product.category, field) for field in NAMES},
             "subcategory": {field: getattr(product.subcategory, field) for field in NAMES}
@@ -195,6 +196,10 @@ class IikoAdminView(viewsets.ViewSet):
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
+        if request.method == "POST" and self.action in {"import_drafts", "bulk_drafts"} and (
+            IikoCatalogSyncState.objects.filter(storefront_import_enabled=True).exists()
+        ):
+            raise PermissionDenied("iiko katalogi avtomatik import qilinadi.")
         model = IikoCatalogSnapshot if self.action in {"catalog", "synchronize", "external_catalog", "synchronize_external"} else MAPPING
         require(request.user, model, "view")
 
@@ -405,6 +410,8 @@ class IikoAdminView(viewsets.ViewSet):
             version.is_valid(raise_exception=True)
         with catalog_transaction(organization):
             mapping = self.get_mapping(mapping_id, organization, lock=True)
+            if mapping.product.iiko_uuid or mapping.product.status == Product.Status.ARCHIVED:
+                raise PermissionDenied("Avtomatik yoki arxivlangan bog‘lanish o‘zgartirilmaydi.")
             if version is not None:
                 snapshot = active_catalog(organization)
                 external = ExternalMenuIndex(active_external_menu(organization))
@@ -462,6 +469,8 @@ class IikoAdminView(viewsets.ViewSet):
             else:
                 validate_selection(item, size)
             product = values["product"] if existing is None else existing.product
+            if product.iiko_uuid or product.status == Product.Status.ARCHIVED:
+                raise PermissionDenied("Avtomatik yoki arxivlangan bog‘lanish o‘zgartirilmaydi.")
             variant = values.get("variant_key", existing.variant_key if existing else "default")
             duplicates = MAPPING.objects.filter(organization_id=organization, product=product, variant_key=variant)
             if duplicates.exclude(pk=existing.pk if existing else None).exists():

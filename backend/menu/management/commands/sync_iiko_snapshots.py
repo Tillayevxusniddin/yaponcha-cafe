@@ -7,11 +7,8 @@ from django.utils import timezone
 from menu.iiko import IikoClient, IikoError, IikoRateLimited
 from menu.iiko_catalog import activate_catalog, active_catalog, catalog_sync_lock, fetch_pages, load_catalog
 from menu.iiko_external_menu import activate_external_menu, external_scope, load_external_menu
+from menu.iiko_storefront import scope_key as sync_scope
 from menu.models import IikoCatalogSyncState
-
-
-def sync_scope(scope):
-    return f"{scope['organization_id']}:{scope['menu_id']}:{scope['price_category_id']}"
 
 
 class Command(BaseCommand):

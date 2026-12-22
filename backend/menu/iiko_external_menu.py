@@ -10,6 +10,7 @@ from django.utils import timezone
 from .iiko import IikoClient
 from .iiko_catalog import CatalogError, catalog_price, catalog_text, catalog_sync_lock, catalog_transaction, catalog_uuid, fetch_pages
 from .models import IikoCatalogItem, IikoExternalMenuItem, IikoExternalMenuSnapshot
+from .iiko_storefront import sync_storefront
 
 
 def digest(value):
@@ -205,6 +206,7 @@ def activate_external_menu(started_at, scope, name, rows, content, *, require_la
         if previous and previous.digest == content:
             previous.started_at, previous.synchronized_at = started_at, synchronized_at
             previous.save(update_fields=("started_at", "synchronized_at"))
+            sync_storefront(previous)
             return previous, False
         snapshot = IikoExternalMenuSnapshot.objects.create(
             **scope, menu_name=name, started_at=started_at, synchronized_at=synchronized_at, digest=content,
@@ -216,6 +218,7 @@ def activate_external_menu(started_at, scope, name, rows, content, *, require_la
             IikoExternalMenuSnapshot.objects.filter(pk=previous.pk).update(is_active=False)
         snapshot.is_active = True
         snapshot.save(update_fields=("is_active",))
+        sync_storefront(snapshot)
     return snapshot, True
 
 

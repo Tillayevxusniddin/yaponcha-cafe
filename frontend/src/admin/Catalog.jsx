@@ -14,7 +14,8 @@ export function Summary({ resource, data, permissions, status, setStatus }) {
     products: [
       [t.productTotal, items.length, 'all', '▤'],
       [t.publicTotal, published, 'public', '●'],
-      [t.draft, items.length - published, 'draft', '◷'],
+      [t.draft, items.filter((item) => item.status === 'draft').length, 'draft', '◷'],
+      [t.archived, items.filter((item) => item.status === 'archived').length, 'archived', '–'],
     ],
     categories: [
       [t.categoryTotal, items.length, 'all', '◫'],
@@ -64,7 +65,7 @@ function Filters({ query, setQuery, category, setCategory, status, setStatus, ca
         )}
         {product && (
           <Select aria-label={t.filterStatus} value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="all">{t.allStatuses}</option><option value="public">{t.public}</option><option value="draft">{t.draft}</option>
+            <option value="all">{t.allStatuses}</option><option value="public">{t.public}</option><option value="draft">{t.draft}</option><option value="archived">{t.archived}</option>
           </Select>
         )}
         <Select className="work-mobile-sort" aria-label={t.sort} value={sort.key + ':' + sort.direction} onChange={(event) => selectSort(event.target.value)}>
@@ -124,13 +125,13 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
             {product ? (
               <>
                 <td className="work-price" role="cell" data-label={t.price}>{item.iiko_managed ? <small>{t.iiko}</small> : <span>{numbers.format(item.price)} <small>{t.currency}</small></span>}</td>
-                <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{item.status === 'public' ? t.public : t.draft}</Status></td>
+                <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{t[item.status]}</Status>{item.iiko_uuid && !item.iiko_available && <small>{t.iikoUnavailable}</small>}</td>
               </>
             ) : <td role="cell" data-label={t.order}><span className="work-order">{numbers.format(item.position)}</span></td>}
             <td className="work-actions-cell" role="cell"><div className="work-row-actions">
-              {access.change && canEditRelations && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
-              {product && access.change && <button type="button" className="work-text" disabled={updating !== null} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t.publish}</button>}
-              {access.delete && !item.iiko_managed && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
+              {access.change && canEditRelations && item.status !== 'archived' && !item.iiko_scope && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
+              {product && access.change && item.status !== 'archived' && <button type="button" className="work-text" disabled={updating !== null} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t.publish}</button>}
+              {access.delete && !item.iiko_managed && !item.iiko_uuid && !item.iiko_scope && item.status !== 'archived' && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
             </div></td>
           </tr>
         ))}
@@ -149,7 +150,9 @@ export default function Catalog({ resource, data, permissions, access, canEditRe
   const product = resource === 'products'
   const matcher = query.trim().toLowerCase()
   const rows = data[resource].filter((item) => (
-    ['uz', 'ru', 'en', 'ja'].some((lang) => item['name_' + lang].toLowerCase().includes(matcher))
+    (['uz', 'ru', 'en', 'ja'].some((lang) => item['name_' + lang].toLowerCase().includes(matcher))
+      || item.iiko_name?.toLowerCase().includes(matcher)
+      || item.iiko_offers?.some((offer) => offer.article.includes(matcher) || offer.sku.toLowerCase().includes(matcher)))
     && (!product || status === 'all' || item.status === status)
     && (resource === 'categories' || category === 'all' || item.category === Number(category))
   )).sort((left, right) => (
