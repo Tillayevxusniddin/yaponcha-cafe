@@ -65,12 +65,24 @@ class CheckoutTests(TestCase):
     @patch("menu.checkout.IikoClient")
     def test_changed_price_waits_for_confirmation_and_expired_or_tampered_quote_never_validates(self, client, stops):
         token = self.submit().json()["quote_token"]
-        Product.objects.filter(pk=self.product.pk).update(price=51000)
-        self.catalog.items.update(base_price=51000)
-        self.menu.items.update(menu_price=51000, base_price=51000)
-        IikoProductMapping.objects.update(approved_external_digest=ExternalMenuIndex(self.menu).selection(ITEM).digest)
+        original = self.client.get("/api/menu/").json()[0]["products"][0]
+        synchronize_catalog(remote_client(remote_product(defaultSalePrice=55000)))
+        external = external_client(item(price=55000))
+        external.catalog_products.side_effect = remote_client(remote_product(defaultSalePrice=55000)).catalog_products.side_effect
+        synchronize_external_menu(external)
+        self.mapping.refresh_from_db()
+        self.assertTrue(self.mapping.is_approved)
+        self.assertEqual(self.mapping.approved_external_digest, ExternalMenuIndex(self.menu).selection(ITEM).digest)
+        public = self.client.get("/api/menu/").json()[0]["products"][0]
+        self.assertEqual(public, {**original, "price": 55000})
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.price, 50000)
+        with patch("menu.cart.terminal_stops", return_value=set()):
+            cart = self.client.get("/api/cart/catalog/").json()
+        self.assertEqual(cart["items"][0]["unit_price"], 55000)
         result = self.submit(quote_token=token).json()
-        self.assertEqual((result["status"], result["total"]), ("review_again", "102000"))
+        self.assertEqual((result["status"], result["total"]), ("review_again", "110000"))
+        self.assertEqual(result["items"][0]["unit_price"], "55000")
         self.assertEqual(self.submit(quote_token=result["quote_token"]+"bad").json()["status"], "review_again")
         self.assertEqual(self.submit(quote_token=result["quote_token"]).json()["status"], "validated")
         with patch("django.core.signing.time.time", return_value=time.time() + 301):
@@ -92,6 +104,8 @@ class CheckoutTests(TestCase):
     def test_unapproved_mapping_catalog_age_modifiers_and_price_mismatch(self, client):
         self.menu.items.update(menu_price=51000)
         self.assertEqual(self.submit().json()["status"], "item_unavailable")
+        self.assertIsNone(self.client.get("/api/menu/").json()[0]["products"][0]["price"])
+        self.assertEqual(self.client.get("/api/cart/catalog/").json()["items"], [])
         self.menu.items.update(menu_price=50000, has_modifier_schema=True)
         self.assertEqual(self.submit().json()["status"], "item_unavailable")
         self.menu.items.update(has_modifier_schema=False)

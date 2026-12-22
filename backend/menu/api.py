@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from django.db.models import Prefetch, Q
 from django.utils.timezone import localdate
 from rest_framework import serializers
@@ -7,7 +9,8 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import LANGUAGES, Category, GalleryPhoto, OpeningHour, Product, SubCategory
+from .iiko_pricing import catalog_variants, current_pricing
+from .models import LANGUAGES, Category, GalleryPhoto, IikoProductMapping, OpeningHour, Product, SubCategory
 
 
 def translations(entry, field):
@@ -24,6 +27,10 @@ class MenuEntrySerializer(serializers.ModelSerializer):
 class ProductSerializer(MenuEntrySerializer):
     description = serializers.SerializerMethodField()
     cover = serializers.SerializerMethodField()
+    price = serializers.SerializerMethodField()
+
+    def get_price(self, product):
+        return self.context.get("iiko_prices", {}).get(product.pk, product.price)
 
     def get_description(self, product):
         return translations(product, "description")
@@ -58,6 +65,20 @@ class MenuView(ListAPIView):
     permission_classes = (AllowAny,)
     authentication_classes = ()
     renderer_classes = (JSONRenderer,)
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        prices = dict.fromkeys(IikoProductMapping.objects.filter(
+            product__status=Product.Status.PUBLIC,
+        ).values_list("product_id", flat=True))
+        if prices:
+            catalog, external = current_pricing()
+            grouped = defaultdict(set)
+            for mapping, price in catalog_variants(catalog, external):
+                grouped[mapping.product_id].add(price)
+            prices.update({key: values.pop() for key, values in grouped.items() if len(values) == 1})
+        context["iiko_prices"] = prices
+        return context
 
     def get_queryset(self):
         products = Product.objects.filter(status=Product.Status.PUBLIC)

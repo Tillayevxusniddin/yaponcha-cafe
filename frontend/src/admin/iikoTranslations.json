@@ -1,5 +1,11 @@
 {
   "uz": {
+    "iikoPriceManaged": "iiko narxi tasdiqlangan taklifdan olinadi.",
+    "iikoCommonPrice": "Common uchun iiko narxi",
+    "iikoPriceConflict": "iiko narxlari mos emas yoki tasdiqlanmagan",
+    "iikoImportDrafts": "iiko mahsulotlarini qoralamaga olish",
+    "iikoBulkDrafts": "Aniq mosliklardan qoralama yaratish",
+    "iikoStale": "iiko katalogi eskirgan yoki yuklanmagan",
     "iiko": "iiko integratsiyasi",
     "iikoDesc": "Sayt mahsulotlarini iiko katalogi bilan bog‘lash.",
     "iikoTotalLocal": "Sayt mahsulotlari",
@@ -66,6 +72,12 @@
     "iikoExternalSync": "Tashqi menyuni sinxronlash"
   },
   "ru": {
+    "iikoPriceManaged": "Цена берётся из подтверждённого предложения iiko.",
+    "iikoCommonPrice": "Цена iiko для Common",
+    "iikoPriceConflict": "Цена iiko не совпадает или не проверена",
+    "iikoImportDrafts": "Импортировать позиции iiko в черновики",
+    "iikoBulkDrafts": "Создать черновики для точных совпадений",
+    "iikoStale": "Каталог iiko устарел или не загружен",
     "iiko": "Интеграция iiko",
     "iikoDesc": "Сопоставление товаров сайта с каталогом iiko.",
     "iikoTotalLocal": "Товары сайта",
@@ -132,6 +144,12 @@
     "iikoExternalSync": "Синхронизировать внешнее меню"
   },
   "en": {
+    "iikoPriceManaged": "Pricing comes from the approved iiko offer.",
+    "iikoCommonPrice": "iiko price for Common",
+    "iikoPriceConflict": "iiko price differs or is unverified",
+    "iikoImportDrafts": "Import iiko products as drafts",
+    "iikoBulkDrafts": "Create drafts for exact matches",
+    "iikoStale": "The iiko catalog is stale or missing",
     "iiko": "iiko integration",
     "iikoDesc": "Link website products to the iiko catalog.",
     "iikoTotalLocal": "Website products",
@@ -198,6 +216,12 @@
     "iikoExternalSync": "Sync external menu"
   },
   "ja": {
+    "iikoPriceManaged": "承認済みのiikoオファーの価格を使用します。",
+    "iikoCommonPrice": "Commonのiiko価格",
+    "iikoPriceConflict": "iikoの価格が不一致または未確認です",
+    "iikoImportDrafts": "iikoの商品を下書きに取り込む",
+    "iikoBulkDrafts": "完全一致の下書きを作成",
+    "iikoStale": "iikoカタログが古いか未同期です",
     "iiko": "iiko 連携",
     "iikoDesc": "サイトの商品を iiko カタログに紐付けます。",
     "iikoTotalLocal": "サイトの商品",

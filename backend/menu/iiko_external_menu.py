@@ -227,6 +227,12 @@ def canonical(value):
     return str(value)
 
 
+
+def offer_identity_digest(snapshot, item):
+    return digest([str(snapshot.organization_id), snapshot.menu_id, str(snapshot.price_category_id),
+                   str(item.product_uuid), str(item.size_uuid), item.product_type,
+                   item.has_modifier_schema, item.modifier_groups])
+
 @dataclass(frozen=True)
 class ExternalSelection:
     item: IikoExternalMenuItem | None
@@ -256,8 +262,8 @@ class ExternalMenuIndex:
         terms = {(decimal_text(row.menu_price), row.has_modifier_schema, digest(row.modifier_groups)) for row in visible}
         if len(terms) != 1:
             return ExternalSelection(None, "ambiguous")
+        approval = offer_identity_digest(self.snapshot, item)
         if item.menu_price == 0:
-            return ExternalSelection(item, "zero_price")
-        approval = digest([self.snapshot.menu_id, str(self.snapshot.price_category_id), *next(iter(terms))])
+            return ExternalSelection(item, "zero_price", approval)
         status = "modifier_review" if item.modifier_groups or item.has_modifier_schema else "listed"
         return ExternalSelection(item, status, approval)

@@ -35,21 +35,24 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
   async function submit(event) {
     event.preventDefault()
     const missing = Object.keys(languages).find((key) => !isTranslated(key))
-    if (missing) {
+    const incompleteDraft = fields.iiko_managed && fields.status === 'draft'
+    if (missing && !incompleteDraft) {
       setLanguage(missing)
       setError({ fieldsLanguage: missing })
       return
     }
     const payload = { position: Number(fields.position) }
     for (const key of Object.keys(languages)) {
-      payload['name_' + key] = fields['name_' + key].trim()
-      if (product) payload['description_' + key] = fields['description_' + key].trim()
+      const label = fields['name_' + key]?.trim()
+      const description = fields['description_' + key]?.trim()
+      if (label) payload['name_' + key] = label
+      if (product && description) payload['description_' + key] = description
     }
     if (subcategory || product) payload.category = Number(fields.category)
     let body = payload
     if (withCover) {
       body = new FormData()
-      const values = product ? { ...payload, subcategory: fields.subcategory || '', price: fields.price, status: fields.status } : payload
+      const values = product ? { ...payload, subcategory: fields.subcategory || '', ...(!fields.iiko_managed && { price: fields.price }), status: fields.status } : payload
       Object.entries(values).forEach(([key, value]) => body.set(key, value))
       if (file) body.set('cover', file)
     }
@@ -113,7 +116,9 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
                       <option key={item.id} value={item.id}>{entryName(item)}</option>
                     ))}
                   </Select></label>
-                  <label>{t.price} ({t.currency})<input required type="number" min={0} step={1} value={fields.price ?? ''} onChange={(event) => assign('price', event.target.value)} /></label>
+                  {fields.iiko_managed
+                    ? <p>{t.iikoPriceManaged}</p>
+                    : <label>{t.price} ({t.currency})<input required type="number" min={0} step={1} value={fields.price ?? ''} onChange={(event) => assign('price', event.target.value)} /></label>}
                   <label>{t.status}<Select value={fields.status} onChange={(event) => assign('status', event.target.value)}>
                     <option value="draft">{t.draft}</option><option value="public">{t.public}</option>
                   </Select></label>
@@ -129,7 +134,7 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
                   <span className="work-file">
                     <span className="work-file-action">{record ? t.replacePhoto : t.choosePhoto}</span>
                     {file && <span className="work-file-name">{file.name}</span>}
-                    <input type="file" accept="image/*" required={!record} onChange={(event) => setFile(event.target.files[0] || null)} />
+                    <input type="file" accept="image/*" required={!record || (product && fields.status === 'public' && !record.cover)} onChange={(event) => setFile(event.target.files[0] || null)} />
                   </span>
                 </label>
               </div>

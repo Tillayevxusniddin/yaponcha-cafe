@@ -5,7 +5,6 @@ from uuid import UUID
 
 from django.conf import settings
 from django.core import signing
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -17,10 +16,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .api import translations
-from .cart import CATALOG_AGE, SNAPSHOT_AGE, catalog_variants, fetch_stops
+from .cart import fetch_stops
+from .iiko_pricing import catalog_variants, current_pricing
 from .iiko import IikoClient, IikoError
-from .iiko_catalog import active_catalog
-from .iiko_external_menu import ExternalMenuIndex, active_external_menu
 
 QUOTE_SALT = "menu.checkout.quote.v1"
 QUOTE_AGE = 300
@@ -72,26 +70,25 @@ class CheckoutRejected(Exception):
 
 
 def validate_checkout(data, *, client=None):
-    latest = active_external_menu()
-    if not latest or timezone.now() - latest.synchronized_at > SNAPSHOT_AGE:
+    catalog, external = current_pricing()
+    if not catalog:
         raise CheckoutRejected("catalog_unavailable", 503)
+    latest = external.snapshot
     org = latest.organization_id
-    catalog = active_catalog(org)
-    if not catalog or timezone.now() - catalog.synchronized_at > CATALOG_AGE:
-        raise CheckoutRejected("catalog_unavailable", 503)
     allowed = {
-        (mapping.product_id, mapping.variant_key): mapping
-        for mapping in catalog_variants(catalog, ExternalMenuIndex(latest))
+        (mapping.product_id, mapping.variant_key): (mapping, price)
+        for mapping, price in catalog_variants(catalog, external)
     }
     rows = []
     total = Decimal("0")
     selected = []
     for line in data["items"]:
-        mapping = allowed.get((line["product_id"], line["variant_key"]))
-        if not mapping:
+        offer = allowed.get((line["product_id"], line["variant_key"]))
+        if not offer:
             raise CheckoutRejected("item_unavailable", 409)
+        mapping, unit_price = offer
         selected.append(mapping)
-        price = Decimal(mapping.product.price)
+        price = Decimal(unit_price)
         subtotal = price * line["quantity"]
         total += subtotal
         rows.append({**line, "name": translations(mapping.product, "name"),
@@ -101,18 +98,7 @@ def validate_checkout(data, *, client=None):
         stops = fetch_stops(org, terminal, client=client if client is not None else IikoClient(lambda *_: None, timeout=3))
     except (ValueError, IikoError):
         raise CheckoutRejected("terminal_unavailable", 503)
-    current_menu = active_external_menu(org)
-    current_catalog = active_catalog(org)
-    if (not current_menu or not current_catalog
-            or (current_menu.pk, current_catalog.pk) != (latest.pk, catalog.pk)):
-        raise CheckoutRejected("catalog_unavailable", 503)
-    current = {
-        (mapping.product_id, mapping.variant_key): (mapping.pk, mapping.updated_at, mapping.product.price)
-        for mapping in catalog_variants(current_catalog, ExternalMenuIndex(current_menu))
-    }
-    if any(current.get((mapping.product_id, mapping.variant_key)) !=
-           (mapping.pk, mapping.updated_at, mapping.product.price) for mapping in selected):
-        raise CheckoutRejected("item_unavailable", 409)
+    require_current_prices(latest, selected, rows, catalog_id=catalog.pk)
     if any((mapping.product_uuid, None) in stops or (mapping.product_uuid, mapping.size_uuid) in stops
            for mapping in selected):
         raise CheckoutRejected("item_unavailable", 409)
@@ -121,8 +107,23 @@ def validate_checkout(data, *, client=None):
          str(mapping.product_uuid), str(mapping.size_uuid), mapping.updated_at.isoformat(), mapping.approved_external_digest]
         for row, mapping in zip(rows, selected)
     ])
-    digest = sha256(json.dumps(fingerprint, separators=(",", ":")).encode()).hexdigest()
+    digest = sha256(json.dumps([latest.pk, fingerprint], separators=(",", ":")).encode()).hexdigest()
     return org, terminal, latest, rows, selected, total, digest
+
+
+def require_current_prices(snapshot, mappings, rows, *, catalog_id=None):
+    catalog, external = current_pricing()
+    if (not catalog or external.snapshot.pk != snapshot.pk
+            or (catalog_id is not None and catalog.pk != catalog_id)):
+        raise CheckoutRejected("catalog_unavailable", 503)
+    current = {
+        (mapping.product_id, mapping.variant_key): (mapping.pk, mapping.updated_at, price)
+        for mapping, price in catalog_variants(catalog, external)
+    }
+    for mapping, row in zip(mappings, rows):
+        if current.get((mapping.product_id, mapping.variant_key)) != (
+                mapping.pk, mapping.updated_at, Decimal(row["unit_price"])):
+            raise CheckoutRejected("item_unavailable", 409)
 
 
 def quote_matches(token, digest):

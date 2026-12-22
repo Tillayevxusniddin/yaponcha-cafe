@@ -18,7 +18,8 @@ from .iiko_external_admin import (
 )
 from .iiko_external_menu import ExternalMenuIndex, active_external_menu, synchronize_external_menu
 from .management_api import NAMES, permitted
-from .models import IikoCatalogItem, IikoCatalogSnapshot, IikoProductMapping
+from .iiko_pricing import ORDERABLE_TYPES, SNAPSHOT_AGE, CATALOG_AGE, snapshot_fresh
+from .models import Category, IikoCatalogItem, IikoCatalogSnapshot, IikoProductMapping, Product
 
 MAPPING = IikoProductMapping
 
@@ -63,6 +64,28 @@ class MappingSerializer(serializers.ModelSerializer):
         extra_kwargs = {"organization_id": {"read_only": True}}
         # Creation receives organization_id from the server. The database constraint handles races.
         validators = []
+
+
+class DraftOfferSerializer(serializers.Serializer):
+    product_uuid = serializers.UUIDField()
+    size_uuid = serializers.UUIDField(required=False, allow_null=True)
+
+
+class BulkDraftRowSerializer(serializers.Serializer):
+    product = serializers.IntegerField(min_value=1)
+    product_uuid = serializers.UUIDField()
+
+
+class BulkDraftSerializer(serializers.Serializer):
+    snapshot_id = serializers.IntegerField(min_value=1)
+    external_snapshot_id = serializers.IntegerField(min_value=1)
+    mappings = BulkDraftRowSerializer(many=True, allow_empty=False, max_length=100)
+
+
+class DraftImportSerializer(serializers.Serializer):
+    external_snapshot_id = serializers.IntegerField(min_value=1)
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all())
+    offers = DraftOfferSerializer(many=True, allow_empty=False, max_length=100)
 
 
 class ApprovalSerializer(serializers.Serializer):
@@ -117,9 +140,9 @@ def comparison_data(snapshot, external):
 
 
 def offered_item(product, item, selection):
-    data = external_item_info(selection, product.price)
+    data = external_item_info(selection, product.price, base=item)
     data["can_confirm"] = (
-        selection.availability in {"listed", "modifier_review"}
+        selection.availability in {"listed", "modifier_review", "zero_price"}
         and selection.item.product_type in {"DISH", "GOODS"}
     ) or (selection.availability == "not_synced" and item is not None and item.product_type in {"DISH", "GOODS"})
     data["price_mismatch"] = comparison_mismatch(product, item, selection)
@@ -231,6 +254,56 @@ class IikoAdminView(viewsets.ViewSet):
         start = (page - 1) * 30
         return Response({"snapshot": external_snapshot_info(snapshot), "total": len(rows), "items": rows[start:start + 30]})
 
+    @action(detail=False, methods=["get", "post"], url_path="import-drafts")
+    def import_drafts(self, request):
+        require(request.user, Product, "add")
+        require(request.user, MAPPING, "add")
+        if request.method == "GET":
+            catalog, external = self.comparison_scope(request)
+            if not snapshot_fresh(catalog, CATALOG_AGE) or not snapshot_fresh(external.snapshot, SNAPSHOT_AGE):
+                return Response({"items": []})
+            existing, by_uuid = import_scope(catalog, external)
+            rows = [
+                {"product_uuid": uid, "size_uuid": offer.size_uuid, "name": offer.name,
+                 "article": offer.article, "size_name": offer.size_name, "menu_price": offer.menu_price}
+                for uid, offers in by_uuid.items() if uid not in existing for offer in offers
+            ]
+            return Response({"external_snapshot_id": external.snapshot.pk,
+                             "items": sorted(rows, key=lambda row: row["name"].casefold())})
+
+        serializer = DraftImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        catalog, external = self.comparison_scope(request)
+        if not external.snapshot:
+            raise ValidationError({"detail": "Avval faol External Menu yuklang."})
+        with catalog_transaction(external.snapshot.organization_id):
+            catalog, external = self.comparison_scope(request)
+            if (not snapshot_fresh(catalog, CATALOG_AGE) or not snapshot_fresh(external.snapshot, SNAPSHOT_AGE)
+                    or external.snapshot.pk != values["external_snapshot_id"]):
+                return Response({"detail": "Tashqi menyu yangilangan yoki eskirgan."}, status=409)
+            existing, by_uuid = import_scope(catalog, external)
+            # Resolve the whole batch against the current snapshots before writing.
+            requested = {}
+            for row in values["offers"]:
+                uid, size = row["product_uuid"], row.get("size_uuid")
+                if uid in requested and requested[uid] != size:
+                    raise ValidationError({"offers": "Bitta mahsulot uchun bitta boshlang‘ich variant tanlang."})
+                requested[uid] = size
+            created, skipped = [], []
+            for uid, size in requested.items():
+                if uid in existing:
+                    skipped.append(uid)
+                    continue
+                offer = next((item for item in by_uuid.get(uid, ()) if item.size_uuid == size), None)
+                if not offer:
+                    raise ValidationError({"offers": "External Menu taklifi importga yaroqsiz."})
+                product = Product.objects.create(category=values["category"], price=0, name_uz=offer.name[:160])
+                MAPPING.objects.create(product=product, organization_id=external.snapshot.organization_id,
+                                       product_uuid=uid, size_uuid=size)
+                created.append(product.pk)
+        return Response({"created": created, "skipped": skipped}, status=201 if created else 200)
+
     @action(detail=False, methods=["post"], url_path="synchronize-external")
     def synchronize_external(self, request):
         require(request.user, IikoCatalogSnapshot, "add")
@@ -267,6 +340,8 @@ class IikoAdminView(viewsets.ViewSet):
             "snapshot": snapshot_info(snapshot), "external_snapshot": external_snapshot_info(external.snapshot),
             "total_local": len(rows), "total_iiko": len(items), "total_external": len(external.products),
             "approved": approved, "pending": len(mappings) - approved,
+            "catalog_fresh": snapshot_fresh(snapshot, CATALOG_AGE),
+            "external_fresh": snapshot_fresh(external.snapshot, SNAPSHOT_AGE),
             "unmatched": sum(row["classification"] == "unmatched" and not row["mappings"] for row in rows),
             "price_mismatches": sum(row["price_mismatch"] for row in rows),
         })
@@ -276,6 +351,35 @@ class IikoAdminView(viewsets.ViewSet):
         snapshot, external = self.comparison_scope(request)
         rows, items, _ = comparison_data(snapshot, external)
         return Response([comparison_row(row, items, external) for row in rows if row["price_mismatch"]])
+
+    @action(detail=False, methods=["post"], url_path="bulk-drafts")
+    def bulk_drafts(self, request):
+        require(request.user, MAPPING, "add")
+        serializer = BulkDraftSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        catalog, external = self.comparison_scope(request)
+        if not catalog or not external.snapshot:
+            raise ValidationError({"detail": "Avval faol katalogni yuklang."})
+        with catalog_transaction(catalog.organization_id):
+            catalog, external = self.comparison_scope(request)
+            if (not snapshot_fresh(catalog, CATALOG_AGE) or not snapshot_fresh(external.snapshot, SNAPSHOT_AGE)
+                    or (catalog.pk, external.snapshot.pk) != (values["snapshot_id"], values["external_snapshot_id"])):
+                return Response({"detail": "Katalog yangilangan yoki eskirgan."}, status=409)
+            rows, _, _ = comparison_data(catalog, external)
+            by_product = {row["product"].pk: row for row in rows}
+            created, skipped = [], []
+            for entry in values["mappings"]:
+                local_id, uid = entry["product"], entry["product_uuid"]
+                row = by_product.get(local_id)
+                if not row or not is_simple_match(row, uid, external):
+                    raise ValidationError({"mappings": "Bitta aniq va variantsiz iiko nomzodini tanlang."})
+                if row["mappings"] or local_id in created:
+                    skipped.append(local_id)
+                    continue
+                MAPPING.objects.create(product_id=local_id, organization_id=catalog.organization_id, product_uuid=uid)
+                created.append(local_id)
+        return Response({"created": created, "skipped": skipped}, status=201 if created else 200)
 
     @action(detail=False, methods=["post"], url_path="mappings")
     def create_mapping(self, request):
@@ -371,6 +475,22 @@ class IikoAdminView(viewsets.ViewSet):
                     raise
                 return Response({"detail": "Bu variant uchun bog‘lash mavjud."}, status=409)
         return Response(serializer.data, status=200 if existing else 201)
+
+
+def is_simple_match(row, uid, external):
+    return (row["classification"] == "exact" and not row["variant_review"] and len(row["options"]) == 1
+            and row["options"][0][0].product_uuid == uid and external.selection(uid).availability == "listed")
+
+
+def import_scope(catalog, external):
+    rows, items, mappings = comparison_data(catalog, external)
+    existing = {mapping.product_uuid for mapping in mappings}
+    existing.update(item.product_uuid for row in rows for item, _ in row["options"])
+    by_uuid = {
+        uid: [offer for offer in offers if not offer.is_hidden and offer.product_type in ORDERABLE_TYPES]
+        for uid, offers in external.products.items() if uid in items and items[uid].product_type in ORDERABLE_TYPES
+    }
+    return existing, by_uuid
 
 
 def matches_search(query, row, items, external):

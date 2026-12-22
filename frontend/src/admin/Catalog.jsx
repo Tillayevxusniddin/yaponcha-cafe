@@ -112,7 +112,7 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
           <tr key={item.id} role="row">
             <td className="work-name-cell" role="cell">
               <span className="work-item">
-                {product ? <img src={item.cover} alt="" loading="lazy" /> : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>}
+                {product ? (item.cover ? <img src={item.cover} alt="" loading="lazy" /> : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>) : <span className="work-entry-icon" aria-hidden="true">{resources[resource]}</span>}
                 <span><strong>{name(item)}</strong>
                   {item['name_' + secondary] !== name(item) && <small lang={secondary}>{item['name_' + secondary]}</small>}
                 </span>
@@ -123,14 +123,14 @@ function CatalogTable({ rows, resource, sort, onSort, data, access, canEditRelat
             </td>}
             {product ? (
               <>
-                <td className="work-price" role="cell" data-label={t.price}><span>{numbers.format(item.price)} <small>{t.currency}</small></span></td>
+                <td className="work-price" role="cell" data-label={t.price}>{item.iiko_managed ? <small>{t.iiko}</small> : <span>{numbers.format(item.price)} <small>{t.currency}</small></span>}</td>
                 <td role="cell" data-label={t.status}><Status className={'state-' + item.status} tone={item.status === 'public' ? 'active' : 'draft'}>{item.status === 'public' ? t.public : t.draft}</Status></td>
               </>
             ) : <td role="cell" data-label={t.order}><span className="work-order">{numbers.format(item.position)}</span></td>}
             <td className="work-actions-cell" role="cell"><div className="work-row-actions">
               {access.change && canEditRelations && <button type="button" className="work-text" onClick={() => edit(item)}>{t.edit}</button>}
               {product && access.change && <button type="button" className="work-text" disabled={updating !== null} onClick={() => changeStatus(item)}>{updating === item.id ? t.saving : item.status === 'public' ? t.hide : t.publish}</button>}
-              {access.delete && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
+              {access.delete && !item.iiko_managed && <button type="button" className="work-text work-remove" onClick={() => remove(item)}>{t.remove}</button>}
             </div></td>
           </tr>
         ))}

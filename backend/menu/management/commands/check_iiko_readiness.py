@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from menu.cart import require_live_terminal
-from menu.cart import CATALOG_AGE, SNAPSHOT_AGE
+from menu.iiko_pricing import CATALOG_AGE, SNAPSHOT_AGE
 from menu.iiko import IikoClient, IikoError
 from menu.iiko_catalog import active_catalog, catalog_uuid
 from menu.iiko_external_menu import active_external_menu, external_scope

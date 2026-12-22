@@ -134,7 +134,7 @@ class IikoMappingTests(TestCase):
         self.assertEqual(set(response.json()), {"id", "organization_id", "organization_name", "synchronized_at"})
         sync.assert_called_once_with(organization_id=ORG)
 
-    def test_catalog_price_changes_and_missing_items_reset_approval(self):
+    def test_catalog_price_keeps_approval_and_removed_product_resets_it(self):
         snapshot = synchronize_catalog(remote_client(remote_product()))
         self.client.force_login(self.admin)
         mapping = self.create_mapping()
@@ -144,8 +144,8 @@ class IikoMappingTests(TestCase):
         self.assertEqual(active_catalog(ORG), newer)
         self.assertFalse(IikoCatalogSnapshot.objects.get(pk=snapshot.pk).is_active)
         stored = IikoProductMapping.objects.get(pk=mapping["id"])
-        self.assertFalse(stored.is_approved)
-        self.assertEqual(stored.review_reason, "price_changed")
+        self.assertTrue(stored.is_approved)
+        self.assertEqual(stored.review_reason, "")
         self.assertEqual(self.client.get(URL + "statistics/").json()["price_mismatches"], 1)
 
         synchronize_catalog(remote_client(remote_product(OTHER_ITEM, code="151"), remote_product(isDeleted=True)))
@@ -275,6 +275,7 @@ class IikoMappingTests(TestCase):
         rows = self.client.get(URL + "price-mismatches/").json()
         self.assertEqual(rows[0]["product"]["price"], 50000)
         self.assertEqual(rows[0]["mappings"][0]["catalog_item"]["base_price"], "48000.0000")
+        before[0]["products"][0]["price"] = None
         self.assertEqual(self.client.get("/api/menu/").json(), before)
 
     def test_candidate_article_search_ignores_partial_uuid_matches(self):

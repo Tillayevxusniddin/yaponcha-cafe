@@ -196,7 +196,7 @@ function Workspace({ session, onLogout, theme }) {
           canEditRelations={canEditRelations} edit={(record) => setEditor({ record })}
           remove={setDeleting} changeStatus={changeStatus} updating={updating} />
       )}
-      {resource === 'iiko' && <IikoIntegration access={access} csrf={csrf} />}
+      {resource === 'iiko' && <IikoIntegration access={access} csrf={csrf} categories={data.categories} onImported={() => setAttempt((value) => value + 1)} />}
       {resource === 'orders' && <Orders access={access} csrf={csrf} />}
       {resource === 'orderSecurity' && <OrderSecurity access={access} csrf={csrf} />}
       {editor && <EditorComponent resource={resource} record={editor.record} data={data} items={data.hours} csrf={csrf} close={() => setEditor(null)} saved={saveEdited} />}

@@ -51,6 +51,7 @@ function ComparisonPrice({ product, item, offer = item?.external }) {
       <div><dt>{t.iikoWebsitePrice}</dt><dd>{price(product.price)}</dd></div>
       <div><dt>{t.iikoBasePrice}</dt><dd>{price(offer?.base_price ?? item?.base_price)}</dd></div>
       <div><dt>{t.iikoExternalPrice}</dt><dd>{price(offer?.menu_price)}</dd></div>
+      <div><dt>{t.iikoCommonPrice}</dt><dd>{offer?.price_conflict ? t.iikoPriceConflict : price(offer?.effective_price)}</dd></div>
       <div><dt>{t.iikoPriceDifference}</dt><dd>{price(offer?.price_difference ??
         (offer?.menu_price != null ? Number(offer.menu_price) - product.price : null))}</dd></div>
     </dl>
@@ -270,7 +271,73 @@ function ProductComparison({ entry, access, busy, open, decide }) {
   )
 }
 
-export default function IikoIntegration({ access, csrf }) {
+function DraftImport({ categories, organization, csrf, onClose, onSaved }) {
+  const { t, name, errorText } = useAdminCopy()
+  const [data, setData] = useState(null)
+  const [category, setCategory] = useState('')
+  const [selected, setSelected] = useState({})
+  const [query, setQuery] = useState('')
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const abort = new AbortController()
+    adminRequest(endpoint('import-drafts', organization), { signal: abort.signal })
+      .then(setData).catch((failure) => { if (!abort.signal.aborted) setError(failure) })
+    return () => abort.abort()
+  }, [organization])
+
+  async function submit(event) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await adminRequest(endpoint('import-drafts', organization), {
+        method: 'POST', csrf, body: {
+          category: Number(category), external_snapshot_id: data.external_snapshot_id, offers: Object.values(selected),
+        },
+      })
+      onSaved()
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const items = data?.items.filter((item) => (item.name + ' ' + item.article).toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <Modal title={t.iikoImportDrafts} onClose={onClose}>
+      <form onSubmit={submit} className="work-iiko-editor">
+        <label>{t.category}<Select required value={category} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">—</option>
+          {categories.map((item) => <option key={item.id} value={item.id}>{name(item)}</option>)}
+        </Select></label>
+        <input type="search" aria-label={t.iikoSearch} placeholder={t.iikoSearch} value={query}
+          onChange={(event) => setQuery(event.target.value)} />
+        {items?.length === 0 && <p>{t.iikoNoResults}</p>}
+        <ul className="work-iiko-list">
+          {items?.map(({ product_uuid, size_uuid, name: label, article, size_name }) => (
+            <li key={product_uuid + ':' + size_uuid}><label>
+              <input type="checkbox" checked={selected[product_uuid]?.size_uuid === size_uuid}
+                onChange={(event) => setSelected((current) => {
+                  const next = { ...current }
+                  if (event.target.checked) next[product_uuid] = { product_uuid, size_uuid }
+                  else delete next[product_uuid]
+                  return next
+                })} />
+              {label} · #{article}{size_name && ' · ' + size_name}
+            </label></li>
+          ))}
+        </ul>
+        {error && <p role="alert">{errorText(error)}</p>}
+        <Button type="submit" disabled={busy || !category || !Object.keys(selected).length}>{busy ? t.loading : t.save}</Button>
+      </form>
+    </Modal>
+  )
+}
+
+export default function IikoIntegration({ access, csrf, categories, onImported }) {
   const { lang, t, errorText, numbers } = useAdminCopy()
   const [stats, setStats] = useState(null)
   const [entries, setEntries] = useState(null)
@@ -278,6 +345,8 @@ export default function IikoIntegration({ access, csrf }) {
   const [filter, setFilter] = useState('')
   const [revision, setRevision] = useState(0)
   const [editor, setEditor] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [bulk, setBulk] = useState({})
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -316,6 +385,7 @@ export default function IikoIntegration({ access, csrf }) {
     setNotice('')
     try {
       await adminRequest(endpoint(path, org), { method: 'POST', body, csrf })
+      setBulk({})
       refresh('saved')
     } catch (failure) {
       setError(failure)
@@ -344,6 +414,7 @@ export default function IikoIntegration({ access, csrf }) {
         <div>
           <p>{t.iikoLastSync} <strong>{formatSync(snapshot?.synchronized_at)}</strong></p>
           <p>{t.iikoExternalLastSync} <strong>{formatSync(external?.synchronized_at)}</strong>
+            {stats && (!stats.catalog_fresh || !stats.external_fresh) && <span className="work-iiko-tag">{t.iikoStale}</span>}
             {external && (' · ' + external.name + ' #' + external.menu_id)}</p>
         </div>
         {access.sync && <div className="work-iiko-choices">
@@ -351,6 +422,12 @@ export default function IikoIntegration({ access, csrf }) {
           <Button disabled={busy} onClick={() => mutate('synchronize-external')}>{busy ? t.loading : t.iikoExternalSync}</Button>
         </div>}
       </div>
+      {access.import_drafts && stats?.external_fresh && categories.length > 0 &&
+        <Button variant="secondary" onClick={() => setImportOpen(true)}>{t.iikoImportDrafts}</Button>}
+      {access.add && Object.keys(bulk).length > 0 &&
+        <Button disabled={busy || !snapshot || !external} onClick={() => mutate('bulk-drafts', {
+          snapshot_id: snapshot.id, external_snapshot_id: external.id, mappings: Object.values(bulk),
+        })}>{t.iikoBulkDrafts} ({Object.keys(bulk).length})</Button>}
       {error && <p role="alert" className="work-error">{errorText(error)}</p>}
       {notice && <p role="status" className="work-success">{t[notice]}</p>}
       {stats && (
@@ -378,11 +455,26 @@ export default function IikoIntegration({ access, csrf }) {
       {!visible && !error && <p role="status" className="work-empty work-panel">{t.loading}</p>}
       {visible?.length === 0 && <p className="work-empty work-panel">{t.iikoNoResults}</p>}
       {visible?.map((entry) => (
-        <ProductComparison key={entry.product.id} entry={entry} access={editAccess} busy={busy}
+        <React.Fragment key={entry.product.id}>
+        {access.add && stats?.catalog_fresh && stats?.external_fresh && entry.classification === 'exact'
+          && !entry.variant_review && !entry.mappings.length && entry.candidates[0]?.external.availability === 'listed' &&
+          <label><input type="checkbox" checked={Boolean(bulk[entry.product.id])}
+            onChange={(event) => setBulk((current) => {
+              const next = { ...current }
+              if (event.target.checked) next[entry.product.id] = {
+                product: entry.product.id, product_uuid: entry.candidates[0].product_uuid,
+              }
+              else delete next[entry.product.id]
+              return next
+            })} /> {t.iikoBulkDrafts} · {entry.product.name_uz}</label>}
+        <ProductComparison entry={entry} access={editAccess} busy={busy}
           open={(selected, record) => setEditor({ entry: selected, record })}
           decide={(mapping, decision) => mutate('mappings/' + mapping.id + '/' + decision,
             decision === 'approve' ? { snapshot_id: snapshot?.id ?? null, external_snapshot_id: external?.id ?? null, updated_at: mapping.updated_at } : undefined)} />
+        </React.Fragment>
       ))}
+      {importOpen && <DraftImport categories={categories} organization={org} csrf={csrf}
+        onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); refresh('saved'); onImported() }} />}
       {editor && <MappingEditor {...editor} organization={org} external={external} access={access} csrf={csrf}
         onClose={() => setEditor(null)} onSaved={() => { setEditor(null); refresh('saved') }} />}
     </section>

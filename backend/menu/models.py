@@ -227,7 +227,7 @@ class IikoProductMapping(models.Model):
 
     IDENTITY_FIELDS = ("product_id", "organization_id", "variant_key", "product_uuid", "size_uuid")
 
-    product = models.ForeignKey(Product, related_name="iiko_mappings", on_delete=models.CASCADE)
+    product = models.ForeignKey(Product, related_name="iiko_mappings", on_delete=models.PROTECT)
     organization_id = models.UUIDField()
     product_uuid = models.UUIDField()
     size_uuid = models.UUIDField(null=True, blank=True)
