@@ -4,7 +4,7 @@ from copy import copy
 from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import Exists, OuterRef, ProtectedError
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
@@ -53,6 +53,7 @@ def session_data(request):
                 "change": permitted(user, iiko, "change"),
                 "approve": permitted(user, iiko, "approve"),
                 "catalog": permitted(user, IikoCatalogSnapshot, "view"),
+                "import_drafts": permitted(user, Product, "add") and permitted(user, iiko, "add"),
                 "sync": (permitted(user, IikoCatalogSnapshot, "view")
                          and permitted(user, IikoCatalogSnapshot, "add")),
             },
@@ -126,10 +127,23 @@ class SubCategoryEditor(EntrySerializer):
 
 class ProductEditor(EntrySerializer):
     cover = serializers.ImageField()
+    iiko_managed = serializers.BooleanField(read_only=True, default=False)
+
+    def validate(self, attrs):
+        instance = self.instance
+        if instance and instance.iiko_mappings.exists():
+            if "price" in attrs and attrs["price"] != instance.price:
+                raise serializers.ValidationError({"price": "Bog‘langan mahsulot narxi iiko orqali boshqariladi."})
+            if instance.status == Product.Status.DRAFT and attrs.get("status") == Product.Status.PUBLIC:
+                if not attrs.get("cover", instance.cover):
+                    raise serializers.ValidationError({"cover": "Nashr qilishdan oldin rasm yuklang."})
+                if any(not attrs.get(field, getattr(instance, field)).strip() for field in (*NAMES, *DESCRIPTIONS)):
+                    raise serializers.ValidationError({"status": "Nashr qilishdan oldin tarjima va tavsiflarni to‘ldiring."})
+        return super().validate(attrs)
 
     class Meta:
         model = Product
-        fields = ("id", *NAMES, *DESCRIPTIONS, "position", "category", "subcategory", "price", "cover", "status")
+        fields = ("id", *NAMES, *DESCRIPTIONS, "position", "category", "subcategory", "price", "cover", "status", "iiko_managed")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -182,8 +196,14 @@ class SubCategoriesView(MenuEditor):
 
 
 class ProductsView(MediaEditor):
-    queryset = Product.objects.all()
+    queryset = Product.objects.annotate(iiko_managed=Exists(IikoProductMapping.objects.filter(product_id=OuterRef("pk"))))
     serializer_class = ProductEditor
+
+    @transaction.atomic
+    def destroy(self, request, *args, **kwargs):
+        if self.get_object().iiko_managed:
+            return Response({"detail": "Bog‘langan mahsulotni qoralamaga o‘tkazing."}, status=409)
+        return super().destroy(request, *args, **kwargs)
 
 
 class GalleryEditor(EntrySerializer):

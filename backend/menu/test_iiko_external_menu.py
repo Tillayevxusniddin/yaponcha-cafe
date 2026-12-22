@@ -1,14 +1,17 @@
+from importlib import import_module
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
-from django.db import IntegrityError
+from django.apps import apps
+from django.db import IntegrityError, connection
 from django.test import TestCase, override_settings
 
 from .iiko import IikoClient, IikoError
 from .iiko_catalog import CatalogError, active_catalog, synchronize_catalog
-from .iiko_external_menu import active_external_menu, synchronize_external_menu
+from .iiko_external_menu import ExternalMenuIndex, active_external_menu, synchronize_external_menu
 from .models import Category, IikoExternalMenuSnapshot, IikoProductMapping, Product
 from .test_iiko_mapping import ITEM, ORG, OTHER_ITEM, URL, local_product, remote_client, remote_product
 
@@ -165,7 +168,7 @@ class ExternalMenuTests(TestCase):
         self.assertNotEqual(changed.pk, snapshot.pk)
         self.assertEqual(self.approve(approved.json(), snapshot, nomenclature).status_code, 409)
         fresh = self.client.get(URL + "candidates/").json()["results"][0]
-        self.assertEqual(next(m for m in fresh["mappings"] if m["id"] == hot["id"])["mapping_status"], "needs_review")
+        self.assertEqual(next(m for m in fresh["mappings"] if m["id"] == hot["id"])["mapping_status"], "confirmed")
         synchronize_external_menu(external_client(item(OTHER_ITEM, number=1, price=50000)))
         fresh = self.client.get(URL + "candidates/").json()["results"][0]
         self.assertTrue(fresh["missing_external"])
@@ -174,6 +177,58 @@ class ExternalMenuTests(TestCase):
         self.assertTrue(IikoProductMapping.objects.filter(pk=iced["id"]).exists())
         self.product.refresh_from_db()
         self.assertEqual(self.product.price, 50000)
+
+    def test_import_only_creates_one_draft_and_keeps_existing_site_product(self):
+        synchronize_catalog(remote_client(remote_product(), remote_product(OTHER_ITEM, name="New Japanese Tea")))
+        snapshot, _ = synchronize_external_menu(external_client(item(), item(OTHER_ITEM, number=1, sku="0102")))
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(URL + "import-drafts/").status_code, 403)
+        self.client.force_login(self.admin)
+        endpoint = URL + "import-drafts/"
+        candidates = self.client.get(endpoint).json()["items"]
+        self.assertEqual({row["product_uuid"] for row in candidates}, {str(OTHER_ITEM)})
+        payload = {"external_snapshot_id": snapshot.pk, "category": self.product.category_id,
+                   "offers": [{"product_uuid": str(ITEM)}, {"product_uuid": str(OTHER_ITEM)}]}
+        first = self.client.post(endpoint, payload, content_type="application/json")
+        self.assertEqual(first.status_code, 201, first.content)
+        again = self.client.post(endpoint, payload, content_type="application/json")
+        self.assertEqual(again.status_code, 200, again.content)
+        self.assertEqual(again.json()["created"], [])
+        self.assertEqual(Product.objects.count(), 2)
+        draft = IikoProductMapping.objects.get()
+        self.assertEqual(draft.product_uuid, OTHER_ITEM)
+        self.assertFalse(draft.is_approved)
+        self.assertEqual(draft.product.status, Product.Status.DRAFT)
+        self.assertEqual(draft.product.price, 0)
+
+    def test_changed_modifier_requires_review_after_identity_approval(self):
+        nomenclature = synchronize_catalog(remote_client(remote_product()))
+        snapshot, _ = synchronize_external_menu(external_client(item(price=50000)))
+        self.client.force_login(self.admin)
+        mapping = self.mapping()
+        self.assertEqual(self.approve(mapping, snapshot, nomenclature).status_code, 200)
+        snapshot.items.update(has_modifier_schema=True)
+        row = self.client.get(URL + "candidates/").json()["results"][0]["mappings"][0]
+        self.assertEqual(row["mapping_status"], "needs_review")
+        self.assertEqual(row["external"]["availability"], "modifier_review")
+
+    def test_legacy_price_digest_migrates_against_historical_offer(self):
+        nomenclature = synchronize_catalog(remote_client(remote_product()))
+        old, _ = synchronize_external_menu(external_client(item(price=50000)))
+        self.client.force_login(self.admin)
+        mapping = self.mapping()
+        self.assertEqual(self.approve(mapping, old, nomenclature).status_code, 200)
+        migration = import_module("menu.migrations.0014_iiko_identity_approval")
+        IikoProductMapping.objects.filter(pk=mapping["id"]).update(
+            approved_external_digest=migration.digest([MENU_ID, "None", "50000", False, migration.digest([])]),
+            catalog_review_reason="price_changed",
+        )
+        current, _ = synchronize_external_menu(external_client(item(price=55000)))
+        migration.separate_price_from_identity(apps, SimpleNamespace(connection=connection))
+        stored = IikoProductMapping.objects.get(pk=mapping["id"])
+        self.assertTrue(stored.is_approved)
+        self.assertEqual(stored.approved_external_digest, ExternalMenuIndex(current).selection(ITEM).digest)
+        self.assertEqual(stored.catalog_review_reason, "")
 
     def test_zero_price_and_valid_real_size_without_nomenclature_snapshot(self):
         snapshot, _ = synchronize_external_menu(external_client(item(size=SIZE_ID, price=0)))
@@ -185,10 +240,11 @@ class ExternalMenuTests(TestCase):
         mapping = self.mapping(size_uuid=str(SIZE_ID), variant_key="large")
         row = self.client.get(URL + "candidates/").json()["results"][0]["mappings"][0]
         self.assertEqual(row["external"]["availability"], "zero_price")
-        self.assertEqual(row["mapping_status"], "needs_review")
-        self.assertFalse(row["external"]["can_confirm"])
-        self.assertEqual(self.approve(mapping, snapshot).status_code, 400)
-        self.assertFalse(IikoProductMapping.objects.get(pk=mapping["id"]).is_approved)
+        self.assertEqual(row["mapping_status"], "pending")
+        self.assertIsNone(row["external"]["effective_price"])
+        self.assertTrue(row["external"]["can_confirm"])
+        self.assertEqual(self.approve(mapping, snapshot).status_code, 200)
+        self.assertTrue(IikoProductMapping.objects.get(pk=mapping["id"]).is_approved)
 
     def test_modifier_constraints_and_conflicting_menu_offers(self):
         first = item()

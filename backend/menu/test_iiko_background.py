@@ -63,7 +63,7 @@ class BackgroundSyncTests(TestCase):
         self.assertEqual(mapping.approved_by, user)
         self.assertEqual(mapping.approved_at, approved_at)
         self.assertEqual(mapping.approved_external_digest, "fixture")
-        self.assertEqual(mapping.catalog_review_reason, "price_changed")
+        self.assertEqual(mapping.catalog_review_reason, "")
         self.assertEqual(mapping.product.price, product.price)
 
     def test_scheduled_external_refresh_reuses_verified_nomenclature(self):

@@ -204,8 +204,6 @@ def activate_catalog(started_at, org, name, items, *, preserve_approvals=False):
             old, new = old_items.get(mapping.product_uuid), current_items.get(mapping.product_uuid)
             if new is None:
                 reason = reasons.MISSING
-            elif old and old.base_price != new.base_price:
-                reason = reasons.PRICE_CHANGED
             elif old is None or catalog_item_changed(old, new):
                 reason = reasons.CATALOG_CHANGED
             else:

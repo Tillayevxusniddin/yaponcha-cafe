@@ -121,6 +121,19 @@ class CartCatalogTests(TestCase):
         self.assertEqual(self.client.get(self.url).json()["items"], [])
         client.assert_not_called()
 
+    @patch("menu.cart.terminal_stops")
+    def test_removed_or_hidden_offer_blocks_ordering_and_keeps_website_product(self, stops):
+        self.mapping()
+        offer = self.external.items.filter(product_uuid=ITEM)
+        offer.update(is_hidden=True)
+        self.assertEqual(self.client.get(self.url).json()["items"], [])
+        offer.delete()
+        self.assertEqual(self.client.get(self.url).json()["items"], [])
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.status, Product.Status.PUBLIC)
+        self.assertTrue(self.product.iiko_mappings.exists())
+        stops.assert_not_called()
+
     @patch("menu.cart.IikoClient")
     def test_offline_invalid_stop_list_and_timeout_fail_closed(self, constructor):
         self.mapping()

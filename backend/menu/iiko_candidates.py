@@ -92,7 +92,7 @@ def catalog_candidates(snapshot, items):
         for name in names:
             for item in exact_names.get(normalize(name), {}).values():
                 if str(item.product_uuid) not in excluded and compatible(names, item.name):
-                    confidence = "high" if item.base_price == product.price and occurrences[key] == 1 else "medium"
+                    confidence = "high" if occurrences[key] == 1 else "medium"
                     options[item.pk] = (item, confidence)
         matches = list(options.values())
         if not matches:
@@ -101,7 +101,7 @@ def catalog_candidates(snapshot, items):
             classification = "ambiguous"
         elif source and source["candidates"]:
             # One remaining option from a formerly ambiguous set still requires review.
-            classification = "exact" if source["classification"] == "exact" and matches[0][0].base_price == product.price else "probable"
+            classification = "exact" if source["classification"] == "exact" else "probable"
         else:
             classification = "exact" if matches[0][1] == "high" else "probable"
         yield {

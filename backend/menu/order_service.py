@@ -11,7 +11,7 @@ from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .checkout import CheckoutRejected, quote_matches, validate_checkout
+from .checkout import CheckoutRejected, quote_matches, require_current_prices, validate_checkout
 from .iiko import IikoClient, IikoError, IikoRateLimited
 from .iiko_catalog import catalog_uuid
 from .iiko_external_menu import object_list
@@ -66,8 +66,7 @@ def order_payload(order):
         comment += " — " + " ".join(order.comment.split())
     items = []
     for line in order.items.all():
-        item = {"type": "Product", "productId": str(line.product_uuid), "amount": line.quantity,
-                "price": int(line.unit_price)}
+        item = {"type": "Product", "productId": str(line.product_uuid), "amount": line.quantity}
         if line.size_uuid:
             item["productSizeId"] = str(line.size_uuid)
         items.append(item)
@@ -352,6 +351,7 @@ def submit_order(data, *, client=None, session_key=None):
             IikoTableReservation.objects.filter(attempt_uuid=order.order_uuid, protected=False).delete()
             return order
         try:
+            require_current_prices(snapshot, mappings, rows)
             grant_id(data, session_key, lock=True)
         except CheckoutRejected as exc:
             transition(order, S.FAILED, code=exc.code)

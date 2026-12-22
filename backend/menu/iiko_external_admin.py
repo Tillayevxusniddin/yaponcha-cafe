@@ -1,4 +1,5 @@
 from .iiko_external_menu import decimal_text
+from .iiko_pricing import common_price
 
 
 def external_snapshot_info(snapshot):
@@ -26,14 +27,17 @@ def external_catalog_item(rows):
     }
 
 
-def external_item_info(selection, website_price=None):
+def external_item_info(selection, website_price=None, *, base=None):
     item = selection.item
+    effective = common_price(base, item)
     return {
         "availability": selection.availability,
         "sku": item.sku if item else None,
         "article": item.article if item else None,
         "base_price": decimal_text(item.base_price) if item else None,
         "menu_price": decimal_text(item.menu_price) if item else None,
+        "effective_price": effective,
+        "price_conflict": bool(item and item.menu_price > 0 and effective is None),
         "price_difference": decimal_text(item.menu_price - website_price)
         if item and website_price is not None else None,
         "category_name": item.category_name if item else None,
@@ -43,7 +47,7 @@ def external_item_info(selection, website_price=None):
 def mapping_status(mapping, selection):
     if selection.availability == "missing":
         return "missing"
-    if selection.availability in {"size_selection", "hidden", "zero_price", "ambiguous"}:
+    if selection.availability in {"size_selection", "hidden", "ambiguous"}:
         return "needs_review"
     if mapping.catalog_review_reason:
         return "needs_review"

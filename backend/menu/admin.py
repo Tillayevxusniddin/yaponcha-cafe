@@ -29,6 +29,11 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = ("status", "category", "subcategory")
     search_fields = NAME_FIELDS
     list_select_related = ("category", "subcategory", "subcategory__category")
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.iiko_mappings.exists():
+            return ("price",)
+        return super().get_readonly_fields(request, obj)
+
     fieldsets = (
         (None, {"fields": ("category", "subcategory", "price", "cover", "status", "position")}),
         ("Nomi", {"fields": NAME_FIELDS}),

@@ -89,7 +89,7 @@ class OrderFlowTests(OrderFlowFixture, TransactionTestCase):
         from .order_service import order_payload
         order.comment = "a" * 400
         self.assertEqual(len(order_payload(order)["order"]["items"][0]["comment"]), 255)
-        self.assertEqual(payload["order"]["items"][0]["price"], 50000)
+        self.assertNotIn("price", payload["order"]["items"][0])
         self.assertEqual(submit_order(self.data, client=self.iiko).pk, order.pk)
         self.iiko.create_table_order.assert_called_once()
         with self.assertRaises(CheckoutRejected) as conflict:
@@ -163,6 +163,15 @@ class OrderFlowTests(OrderFlowFixture, TransactionTestCase):
         ]}]}
         with self.assertRaises(CheckoutRejected):
             submit_order(self.data, client=self.iiko)
+        self.iiko.create_table_order.assert_not_called()
+
+    def test_old_quote_cannot_submit_after_agreed_iiko_price_change(self):
+        self.snapshot.items.update(menu_price=55000, base_price=55000)
+        synchronize_catalog(remote_client(remote_product(defaultSalePrice=55000)))
+        with self.assertRaises(CheckoutRejected) as rejected:
+            submit_order(self.data, client=self.iiko)
+        self.assertEqual(rejected.exception.code, "review_again")
+        self.assertFalse(Order.objects.exists())
         self.iiko.create_table_order.assert_not_called()
 
     def test_price_change_and_all_tables_occupied(self):

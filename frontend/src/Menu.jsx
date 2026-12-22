@@ -164,7 +164,7 @@ export default function Menu({ lang, t, query, setQuery }) {
   const copy = cartCopy[lang]
   const active = categories.find((category) => category.id === categoryId) ?? categories[0]
   const formatter = new Intl.NumberFormat({ uz: 'uz-UZ', ru: 'ru-RU', en: 'en-US', ja: 'ja-JP' }[lang])
-  const formatPrice = (price) => formatter.format(price) + ' ' + t.currency
+  const formatPrice = (price) => price == null ? '—' : formatter.format(price) + ' ' + t.currency
 
   function openCart() {
     setProduct(null)
