@@ -192,7 +192,7 @@ function Workspace({ session, onLogout, theme }) {
       {ready && resource === 'gallery' && <GalleryCatalog photos={data.gallery} access={access} edit={(record) => setEditor({ record })} remove={setDeleting} />}
       {ready && resource === 'hours' && <HoursCatalog items={data.hours} access={access} edit={(record) => setEditor({ record })} remove={setDeleting} />}
       {ready && entry && !['iiko', 'orders', 'orderSecurity'].includes(resource) && resource !== 'gallery' && resource !== 'hours' && (
-        <Catalog key={resource} resource={resource} data={data} permissions={permissions} access={access}
+        <Catalog key={resource} resource={resource} data={data} permissions={permissions} access={access} legacyArchived={session.legacyArchived}
           canEditRelations={canEditRelations} edit={(record) => setEditor({ record })}
           remove={setDeleting} changeStatus={changeStatus} updating={updating} />
       )}

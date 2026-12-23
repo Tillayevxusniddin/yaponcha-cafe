@@ -152,7 +152,7 @@ export function Editor({ resource, record, data, csrf, close, saved }) {
                   <span className="work-file">
                     <span className="work-file-action">{record ? t.replacePhoto : t.choosePhoto}</span>
                     {file && <span className="work-file-name">{file.name}</span>}
-                    <input type="file" accept="image/*" required={!record || (product && fields.status === 'public' && !record.cover)} onChange={(event) => setFile(event.target.files[0] || null)} />
+                    <input type="file" accept="image/*" required={!record || (product && !sourceManaged && fields.status === 'public' && !record.cover)} onChange={(event) => setFile(event.target.files[0] || null)} />
                   </span>
                 </label>
               </div>

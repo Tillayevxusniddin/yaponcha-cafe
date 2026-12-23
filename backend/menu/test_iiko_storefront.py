@@ -15,7 +15,7 @@ from django.utils import timezone
 from .iiko import IikoError
 from .iiko_catalog import synchronize_catalog
 from .iiko_external_menu import active_external_menu, synchronize_external_menu
-from .models import Category, IikoProductMapping, Product
+from .models import Category, IikoProductMapping, Product, SubCategory
 from .test_cart import TERMINAL
 from .test_iiko_external_menu import MENU_ID, SIZE_ID, external_client, item
 from .test_iiko_mapping import ITEM, ORG, OTHER_ITEM, local_product, remote_client, remote_product
@@ -62,6 +62,42 @@ class IikoStorefrontTests(TestCase):
 
     def menu(self):
         return [row for category in self.client.get("/api/menu/").json() for row in category["products"]]
+
+    def test_publish_eligible_uses_placeholder_and_keeps_nonstandard_items_private(self):
+        ids = [UUID(int=900 + n) for n in range(5)]
+        offers = [item(uid, number=n, price=50000) for n, uid in enumerate(ids)]
+        offers[1]["name"] = "Lunch set"
+        offers[2]["sizePrices"][0]["price"] = 0
+        offers[3]["isHidden"] = True
+        offers[4]["sizePrices"][0]["price"] = 51000
+        self.sync(*offers, products=[remote_product(uid, code=str(n)) for n, uid in enumerate(ids)])
+        self.run_storefront("prepare", 5)
+        old_subcategory = SubCategory.objects.create(category=self.legacy.category, name_uz="Legacy section")
+        active_id = self.curate(ids[0])
+        Product.objects.filter(iiko_uuid__in=ids).update(
+            cover="", **{f"{kind}_{language}": "Editorial text"
+                         for kind in ("name", "description") for language in ("uz", "ru", "en", "ja")},
+        )
+        Product.objects.filter(pk=active_id).update(status=Product.Status.DRAFT)
+        Product.objects.filter(iiko_uuid=ids[1]).update(status=Product.Status.PUBLIC)
+        options = {"expected_products": 5, "publish_eligible": True, "stdout": StringIO()}
+        call_command("iiko_storefront", "publish", dry_run=True, **options)
+        self.assertEqual(self.menu()[0]["id"], self.legacy.pk)
+        self.assertEqual(self.card(ids[0]).status, Product.Status.DRAFT)
+        call_command("iiko_storefront", "publish", **options)
+        public, = self.menu()
+        self.assertEqual((public["id"], public["price"], public["cover"]),
+                         (active_id, 50000, "/images/yaponcha_logo.svg"))
+        self.assertFalse(self.card(ids[0]).cover)
+        self.assertEqual(Product.objects.filter(iiko_uuid__in=ids[1:], status=Product.Status.DRAFT).count(), 4)
+        self.legacy.refresh_from_db()
+        self.assertEqual(self.legacy.status, Product.Status.ARCHIVED)
+        self.assertTrue(SubCategory.objects.filter(pk=old_subcategory.pk).exists())
+        self.client.force_login(self.admin)
+        self.assertTrue(self.client.get("/api/admin/session/").json()["legacyArchived"])
+        self.assertEqual(self.client.get("/api/admin/subcategories/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/admin/products/{self.legacy.pk}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/admin/categories/{self.legacy.category_id}/").status_code, 404)
 
     def test_imports_all_118_including_unsafe_offers_and_reruns_without_duplicates(self):
         ids = [UUID(int=10000 + index) for index in range(118)]

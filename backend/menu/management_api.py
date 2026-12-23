@@ -15,6 +15,7 @@ from rest_framework.permissions import BasePermission
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
+from .iiko_storefront import published_scope
 from .models import (
     Order,
     LANGUAGES, Category, GalleryPhoto, IikoCatalogSnapshot, IikoCatalogSyncState, IikoProductMapping, OpeningHour, Product, SubCategory,
@@ -38,9 +39,11 @@ def session_data(request):
     user = request.user
     iiko = IikoProductMapping
     automated = IikoCatalogSyncState.objects.filter(storefront_import_enabled=True).exists() if user.is_staff else False
+    legacy_archived = bool(user.is_staff and published_scope())
     return {
         "username": user.get_username() if user.is_authenticated and user.is_staff else None,
         "csrf": get_token(request),
+        "legacyArchived": legacy_archived,
         "permissions": {
             "orderSecurity": {
                 "view": user.is_authenticated and user.is_staff and user.has_perm("menu.view_ordersecuritypolicy"),
@@ -62,6 +65,7 @@ def session_data(request):
                 resource: {
                     action: permitted(user, model, action)
                     and not (resource == "products" and action == "add" and automated)
+                    and not (legacy_archived and (resource == "subcategories" or (resource == "categories" and action == "add")))
                     for action in ("view", "add", "change", "delete")
                 }
                 for resource, model in RESOURCES.items()
@@ -103,7 +107,10 @@ def logout_view(request):
 class StaffPermission(BasePermission):
     def has_permission(self, request, view):
         action = ACTIONS.get(request.method)
-        return bool(action and permitted(request.user, view.queryset.model, action))
+        model = view.queryset.model
+        if not action or not permitted(request.user, model, action):
+            return False
+        return not ((model == SubCategory or (model == Category and action == "add")) and published_scope())
 
 
 class EntrySerializer(serializers.ModelSerializer):
@@ -177,7 +184,7 @@ class ProductEditor(EntrySerializer):
             if instance.status == Product.Status.DRAFT and attrs.get("status") == Product.Status.PUBLIC:
                 if instance.iiko_uuid and not instance.iiko_available:
                     raise serializers.ValidationError({"status": "Taklif iiko menyusida mavjud emas."})
-                if not attrs.get("cover", instance.cover):
+                if not instance.iiko_uuid and not attrs.get("cover", instance.cover):
                     raise serializers.ValidationError({"cover": "Nashr qilishdan oldin rasm yuklang."})
                 if any(not attrs.get(field, getattr(instance, field)).strip() for field in (*NAMES, *DESCRIPTIONS)):
                     raise serializers.ValidationError({"status": "Nashr qilishdan oldin tarjima va tavsiflarni to‘ldiring."})
@@ -232,6 +239,11 @@ class CategoriesView(MenuEditor):
     queryset = Category.objects.all()
     serializer_class = CategoryEditor
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        scope = published_scope()
+        return queryset.filter(iiko_scope=scope) if scope else queryset
+
     def destroy(self, request, *args, **kwargs):
         if self.get_object().iiko_scope:
             return Response({"detail": "Kategoriya iiko orqali boshqariladi."}, status=409)
@@ -246,6 +258,11 @@ class SubCategoriesView(MenuEditor):
 class ProductsView(MediaEditor):
     queryset = Product.objects.annotate(iiko_managed=Exists(IikoProductMapping.objects.filter(product_id=OuterRef("pk"))))
     serializer_class = ProductEditor
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        scope = published_scope()
+        return queryset.filter(iiko_scope=scope) if scope else queryset
 
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):

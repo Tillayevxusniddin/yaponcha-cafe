@@ -159,14 +159,14 @@ function iikoPriceLabel(item, numbers, currency) {
   return (low === high ? numbers.format(low) : numbers.format(low) + '–' + numbers.format(high)) + ' ' + currency
 }
 
-export default function Catalog({ resource, data, permissions, access, canEditRelations, edit, changeStatus, remove, updating }) {
+export default function Catalog({ resource, data, permissions, access, legacyArchived, canEditRelations, edit, changeStatus, remove, updating }) {
   const { t, name, numbers, collator } = useAdminCopy()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState({ key: 'position', direction: 1 })
   const [page, setPage] = useState(1)
-  const [source, setSource] = useState(() => data[resource].some((item) => item.iiko_uuid) ? 'iiko' : 'legacy')
+  const [source, setSource] = useState(() => legacyArchived || data[resource].some((item) => item.iiko_uuid) ? 'iiko' : 'legacy')
   const product = resource === 'products'
   const inSource = (item) => Boolean(item.iiko_uuid) === (source === 'iiko')
   const categories = data.categories.filter(inSource)
@@ -223,7 +223,7 @@ export default function Catalog({ resource, data, permissions, access, canEditRe
             setSort({ key, direction: Number(direction) })
             setPage(1)
           }}
-          source={source} setSource={resource === 'subcategories' ? null : (value) => { setSource(value); clear() }}
+          source={source} setSource={legacyArchived || resource === 'subcategories' ? null : (value) => { setSource(value); clear() }}
           categories={resource !== 'categories' && permissions.categories.view ? categories : null}
         />
         {rows.length === 0 ? (
