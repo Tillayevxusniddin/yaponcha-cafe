@@ -120,11 +120,11 @@ class Product(CoverEntry):
         ).exists():
             raise ValidationError({"status": "Arxivdagi mahsulot saqlanadi."})
         if self.iiko_uuid and self.status == self.Status.PUBLIC:
-            if not self.cover or any(
+            if any(
                 not getattr(self, f"{field}_{language}").strip()
                 for field in ("name", "description") for language in LANGUAGES
             ):
-                raise ValidationError({"status": "Nashr qilishdan oldin rasm, tarjima va tavsiflarni to‘ldiring."})
+                raise ValidationError({"status": "Nashr qilishdan oldin tarjima va tavsiflarni to‘ldiring."})
 
 
 class GalleryPhoto(CoverEntry):

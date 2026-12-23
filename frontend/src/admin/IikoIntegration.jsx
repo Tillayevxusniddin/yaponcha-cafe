@@ -43,6 +43,10 @@ export default function IikoIntegration({ access, csrf, onCatalogChanged }) {
       })
       setState(result)
       setConfirm(false)
+      if (publish) {
+        window.location.reload()
+        return
+      }
       onCatalogChanged()
     } catch (failure) {
       setError(publish && failure.translationKey === 'iikoConflict' ? 'storefrontSwitchBlocked' : failure)

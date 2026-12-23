@@ -38,7 +38,7 @@ class ProductSerializer(MenuEntrySerializer):
         return translations(product, "description")
 
     def get_cover(self, product):
-        return product.cover.url
+        return product.cover.url if product.cover else "/images/yaponcha_logo.svg"
 
     class Meta:
         model = Product

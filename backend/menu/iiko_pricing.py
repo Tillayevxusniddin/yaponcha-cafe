@@ -6,7 +6,7 @@ from django.utils import timezone
 from .iiko_catalog import active_catalog
 from .iiko_external_menu import ExternalMenuIndex, active_external_menu
 from .iiko_storefront import public_products, published_scope, scope_key
-from .models import IikoProductMapping
+from .models import IikoProductMapping, Product
 
 ORDERABLE_TYPES = {"DISH", "GOODS"}
 SNAPSHOT_AGE = timedelta(minutes=15)
@@ -43,17 +43,21 @@ def variant_label(mapping):
                  if offer["size_uuid"] == size and offer["size_name"] and not offer["hidden"]), None)
 
 
-def catalog_variants(snapshot, external):
+def catalog_variants(snapshot, external, *, include_storefront_drafts=False):
     """Yield (mapping, effective UZS unit price) for supported Common offers."""
     if not snapshot or not external.snapshot:
         return
     catalog = {item.product_uuid: item for item in snapshot.items.all()}
-    scope = published_scope()
-    if scope and scope != scope_key(vars(external.snapshot)):
+    external_scope = scope_key(vars(external.snapshot))
+    scope = external_scope if include_storefront_drafts else published_scope()
+    if scope and scope != external_scope:
         return
+    products = public_products(scope)
+    if include_storefront_drafts:
+        products = Product.objects.filter(iiko_scope=scope, iiko_available=True).exclude(status=Product.Status.ARCHIVED)
     eligibility = Q(product__iiko_uuid__isnull=False) if scope else Q(is_approved=True, catalog_review_reason="")
     mappings = IikoProductMapping.objects.filter(
-        eligibility, organization_id=snapshot.organization_id, product__in=public_products(scope),
+        eligibility, organization_id=snapshot.organization_id, product__in=products,
     ).select_related("product").order_by("product_id", "variant_key")
     for mapping in mappings:
         base = catalog.get(mapping.product_uuid)
