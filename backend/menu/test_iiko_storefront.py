@@ -147,11 +147,79 @@ class IikoStorefrontTests(TestCase):
         self.sync(item(OTHER_ITEM, number=1, price=50000))
         self.assertFalse(self.card().iiko_available)
         self.assertEqual(self.card().pk, pk)
-        self.assertEqual(self.menu(), [])
-        self.assertEqual(self.card(OTHER_ITEM).status, "draft")
+        self.assertEqual([row["id"] for row in self.menu()], [self.card(OTHER_ITEM).pk])
+        self.assertEqual(self.card(OTHER_ITEM).status, Product.Status.PUBLIC)
         self.sync(changed, base=55000)
         self.assertEqual(self.menu()[0]["id"], pk)
         self.assertEqual(IikoProductMapping.objects.filter(product_id=pk).count(), 1)
+
+    @patch("menu.management.commands.sync_iiko_snapshots.IikoClient")
+    def test_scheduled_sync_imports_new_dish_in_set_category_without_republishing_hidden_cards(self, factory):
+        self.sync(item(price=50000), products=[remote_product()])
+        self.run_storefront("prepare")
+        old_id = self.curate()
+        self.run_storefront("publish")
+        Product.objects.filter(pk=old_id).update(status=Product.Status.DRAFT)
+        ramen = {**item(OTHER_ITEM, number=1, price=50000), "name": "Naruto ramen"}
+        client = external_client(item(price=50000), ramen)
+        client.external_menu.return_value["itemsGroups"][0]["name"] = "Set menu (Ramen & onigiri)"
+        client.catalog_products.side_effect = remote_client(
+            remote_product(), remote_product(OTHER_ITEM, code="107"),
+        ).catalog_products.side_effect
+        factory.return_value = client
+        with self.settings(SHOPPING_CART_ENABLED=True, CHECKOUT_ENABLED=True, ORDER_SUBMISSION_ENABLED=True):
+            call_command("sync_iiko_snapshots", scheduled=True, stdout=StringIO())
+            call_command("sync_iiko_snapshots", scheduled=True, stdout=StringIO())
+            card, = self.menu()
+            product = self.card(OTHER_ITEM)
+            self.assertEqual((card["id"], card["name"]["uz"], card["price"], card["cover"]),
+                             (product.pk, "Naruto ramen", 50000, "/images/yaponcha_logo.svg"))
+            with patch("menu.checkout.fetch_stops", return_value=set()), patch("menu.checkout.IikoClient"):
+                quote = self.client.post("/api/checkout/validate/", {"items": [
+                    {"product_id": product.pk, "variant_key": "default", "quantity": 1},
+                ]}, content_type="application/json")
+            self.assertEqual(quote.status_code, 200, quote.content)
+            self.assertEqual((quote.json()["status"], quote.json()["total"]), ("review", "50000"))
+        client.catalog_products.assert_called_once()
+        self.assertEqual(self.card().status, Product.Status.DRAFT)
+        self.assertEqual(self.card().name_uz, "Editorial name uz")
+        self.assertEqual(self.card().description_uz, "Editorial description uz")
+        self.assertEqual(self.card().cover.name, "products/curated.jpg")
+        self.assertEqual(product.iiko_mappings.count(), 1)
+
+    def test_unsafe_new_offers_remain_drafts_and_existing_safe_drafts_require_selection(self):
+        ramen = {**item(OTHER_ITEM, number=1, price=50000), "name": "Naruto ramen"}
+        initial = [item(price=50000), ramen]
+        self.sync(*initial, group_name="Set menu")
+        self.run_storefront("prepare", 2)
+        self.curate()
+        self.run_storefront("publish", 2)
+        ids = [UUID(int=2000 + n) for n in range(6)]
+        offers = [
+            {**item(ids[0], number=2, price=50000), "name": "Ramen set"},
+            item(ids[1], number=3, price=0),
+            item(ids[2], number=4, price=50000, hidden=True),
+            item(ids[3], number=5, price=55000),
+            item(ids[4], number=6, price=50000),
+            item(ids[5], number=7, price=50000),
+        ]
+        products = [remote_product(), remote_product(OTHER_ITEM, code="107")]
+        products.extend(remote_product(uid, code=str(n + 200), type="MODIFIER" if n == 4 else "DISH",
+                                       modifierSchemaId=str(UUID(int=2500)) if n == 5 else None) for n, uid in enumerate(ids))
+        self.sync(*initial, *offers, group_name="Set menu", products=products)
+        self.assertEqual(Product.objects.filter(iiko_uuid__in=ids, status=Product.Status.DRAFT).count(), len(ids))
+        ramen_id = self.card(OTHER_ITEM).pk
+        output = StringIO()
+        call_command("iiko_storefront", "publish-drafts", dry_run=True, stdout=output)
+        self.assertIn(f"{ramen_id}: Naruto ramen", output.getvalue())
+        self.assertEqual(self.card(OTHER_ITEM).status, Product.Status.DRAFT)
+        with self.assertRaises(CommandError):
+            call_command("iiko_storefront", "publish-drafts",
+                         product_id=[ramen_id, self.card(ids[0]).pk], stdout=StringIO())
+        self.assertEqual(self.card(OTHER_ITEM).status, Product.Status.DRAFT)
+        call_command("iiko_storefront", "publish-drafts", product_id=[ramen_id], stdout=StringIO())
+        self.assertEqual(self.card(OTHER_ITEM).status, Product.Status.PUBLIC)
+        self.assertEqual(Product.objects.filter(iiko_uuid__in=ids, status=Product.Status.DRAFT).count(), len(ids))
 
     def test_size_identity_and_order_guard_for_special_hidden_zero_and_stale_offers(self):
         products = [remote_product()]

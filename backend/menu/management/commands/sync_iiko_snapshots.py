@@ -8,7 +8,7 @@ from menu.iiko import IikoClient, IikoError, IikoRateLimited
 from menu.iiko_catalog import activate_catalog, active_catalog, catalog_sync_lock, fetch_pages, load_catalog
 from menu.iiko_external_menu import activate_external_menu, external_scope, load_external_menu
 from menu.iiko_storefront import scope_key as sync_scope
-from menu.models import IikoCatalogSyncState
+from menu.models import IikoCatalogSyncState, Product
 
 
 class Command(BaseCommand):
@@ -52,6 +52,17 @@ class Command(BaseCommand):
                 else:
                     products = {row.product_uuid: row for row in snapshot.items.all()}
                     external = load_external_menu(client, scope, nomenclature=products)
+                    if state.storefront_published_at:
+                        offered = {offer.product_uuid for offer in external[1]}
+                        known = Product.objects.filter(iiko_scope=state.scope, iiko_uuid__in=offered)
+                        if offered.difference(known.values_list("iiko_uuid", flat=True)):
+                            # Verify new listings before importing them, even between full refreshes.
+                            full = True
+                            state.last_full_attempt_at = started
+                            state.save(update_fields=("last_full_attempt_at",))
+                            products = fetch_pages(client.catalog_products, "items", "productId")
+                            catalog = load_catalog(client, scope["organization_id"], products=products)
+                            external = load_external_menu(client, scope, nomenclature=products, organization_verified=True)
                 with transaction.atomic():
                     if full:
                         snapshot = activate_catalog(started, *catalog, preserve_approvals=True)

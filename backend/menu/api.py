@@ -16,7 +16,8 @@ from .models import LANGUAGES, Category, GalleryPhoto, IikoProductMapping, Openi
 
 
 def translations(entry, field):
-    return {language: getattr(entry, f"{field}_{language}") for language in LANGUAGES}
+    fallback = entry.iiko_name if field == "name" and isinstance(entry, Product) and entry.iiko_uuid else ""
+    return {language: getattr(entry, f"{field}_{language}") or fallback for language in LANGUAGES}
 
 
 class MenuEntrySerializer(serializers.ModelSerializer):
