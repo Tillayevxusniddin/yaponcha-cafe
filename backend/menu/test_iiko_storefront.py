@@ -174,10 +174,11 @@ class IikoStorefrontTests(TestCase):
             product = self.card(OTHER_ITEM)
             self.assertEqual((card["id"], card["name"]["uz"], card["price"], card["cover"]),
                              (product.pk, "Naruto ramen", 50000, "/images/yaponcha_logo.svg"))
-            with patch("menu.checkout.fetch_stops", return_value=set()):
+            with patch("menu.checkout.fetch_stops", return_value=set()), patch("menu.checkout.IikoClient"):
                 quote = self.client.post("/api/checkout/validate/", {"items": [
                     {"product_id": product.pk, "variant_key": "default", "quantity": 1},
                 ]}, content_type="application/json")
+            self.assertEqual(quote.status_code, 200, quote.content)
             self.assertEqual((quote.json()["status"], quote.json()["total"]), ("review", "50000"))
         client.catalog_products.assert_called_once()
         self.assertEqual(self.card().status, Product.Status.DRAFT)
