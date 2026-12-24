@@ -1,5 +1,3 @@
-from collections import Counter, defaultdict
-
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -7,8 +5,8 @@ from django.utils import timezone
 from menu.iiko import IikoError
 from menu.iiko_catalog import catalog_sync_lock, catalog_transaction
 from menu.iiko_external_menu import active_external_menu, external_scope
-from menu.iiko_pricing import SNAPSHOT_AGE, catalog_variants, current_pricing, snapshot_fresh
-from menu.iiko_storefront import SPECIAL_OFFER, scope_key, sync_storefront
+from menu.iiko_pricing import SNAPSHOT_AGE, current_pricing, eligible_storefront_products, snapshot_fresh
+from menu.iiko_storefront import scope_key, sync_storefront
 from menu.models import LANGUAGES, IikoCatalogSyncState, Product
 
 
@@ -17,44 +15,23 @@ def complete_editorial(product):
                for field in ("name", "description") for language in LANGUAGES)
 
 
-def eligible_products(products, catalog, external):
-    prices = defaultdict(dict)
-    for mapping, price in catalog_variants(catalog, external, include_storefront_drafts=True):
-        prices[mapping.product_id][mapping.size_uuid] = price
-    eligible, excluded = [], Counter()
-    for product in products:
-        visible = [offer for offer in external.products.get(product.iiko_uuid, ()) if not offer.is_hidden]
-        if not visible or not product.iiko_available or product.status == Product.Status.ARCHIVED:
-            excluded["unavailable"] += 1
-        elif any(
-            SPECIAL_OFFER.search(f"{offer.name} {offer.category_name}")
-            or offer.category_name.strip().casefold() in {"manga", "японча товарлар", "категория без имени"}
-            for offer in visible
-        ):
-            excluded["special_or_technical"] += 1
-        elif any(offer.menu_price <= 0 for offer in visible):
-            excluded["zero_price"] += 1
-        elif not complete_editorial(product):
-            excluded["editorial_incomplete"] += 1
-        elif prices[product.pk].keys() != {offer.size_uuid for offer in visible} or len(set(prices[product.pk].values())) != 1:
-            excluded["price_variant_or_modifier_review"] += 1
-        else:
-            eligible.append(product)
-    return eligible, excluded
-
-
 class Command(BaseCommand):
-    help = "Prepare the iiko storefront or switch the public menu once."
+    help = "Prepare or switch the iiko storefront, or publish selected drafts."
 
     def add_arguments(self, parser):
-        parser.add_argument("action", choices=("prepare", "publish"))
-        parser.add_argument("--expected-products", type=int, required=True)
+        parser.add_argument("action", choices=("prepare", "publish", "publish-drafts"))
+        parser.add_argument("--expected-products", type=int)
         parser.add_argument("--publish-eligible", action="store_true")
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--product-id", action="append", type=int, default=[])
 
-    def handle(self, *args, action, expected_products, publish_eligible, dry_run, **options):
-        if action != "publish" and (publish_eligible or dry_run):
+    def handle(self, *args, action, expected_products, publish_eligible, dry_run, product_id, **options):
+        if (action != "publish" and publish_eligible) or (action == "prepare" and dry_run):
             raise CommandError("These options are only available for publishing.")
+        if action != "publish-drafts" and (product_id or expected_products is None):
+            raise CommandError("Provide --expected-products. --product-id is only for publish-drafts.")
+        if action == "publish-drafts" and not dry_run and not product_id:
+            raise CommandError("Use --dry-run to list eligible drafts or select explicit --product-id values.")
         try:
             scope = external_scope()
         except IikoError as error:
@@ -67,7 +44,7 @@ class Command(BaseCommand):
                 if not snapshot_fresh(snapshot, SNAPSHOT_AGE):
                     raise CommandError("Refresh the External Menu first.")
                 count = snapshot.items.order_by().values("product_uuid").distinct().count()
-                if count != expected_products or count < 1:
+                if count < 1 or (expected_products is not None and count != expected_products):
                     raise CommandError(f"Expected {expected_products} iiko products, found {count}.")
                 key = scope_key(scope)
                 if action == "prepare":
@@ -80,6 +57,11 @@ class Command(BaseCommand):
                     self.stdout.write(f"Prepared {count} products.")
                     return
                 state = IikoCatalogSyncState.objects.filter(scope=key, storefront_import_enabled=True).first()
+                if action == "publish-drafts":
+                    if not state or not state.storefront_published_at:
+                        raise CommandError("The iiko storefront must already be public.")
+                    self.publish_drafts(key, set(product_id), dry_run)
+                    return
                 if state and state.storefront_published_at:
                     self.stdout.write("iiko storefront is already public.")
                     return
@@ -94,7 +76,10 @@ class Command(BaseCommand):
                     raise CommandError("Refresh the iiko nomenclature before switching.")
                 products = list(Product.objects.select_for_update().filter(iiko_scope=key).order_by("pk"))
                 if publish_eligible:
-                    public, excluded = eligible_products(products, catalog, external)
+                    eligible, excluded = eligible_storefront_products(products, catalog, external)
+                    public = [product for product in eligible if complete_editorial(product)]
+                    if len(public) != len(eligible):
+                        excluded["editorial_incomplete"] = len(eligible) - len(public)
                     for reason, total in sorted(excluded.items()):
                         self.stdout.write(f"Excluded {reason}: {total}")
                 else:
@@ -116,3 +101,23 @@ class Command(BaseCommand):
                 state.storefront_published_at = timezone.now()
                 state.save(update_fields=("storefront_published_at",))
                 self.stdout.write(f"Published iiko storefront. Archived {archived} legacy products.")
+
+    def publish_drafts(self, scope, selected_ids, dry_run):
+        catalog, external = current_pricing()
+        if not catalog:
+            raise CommandError("Refresh the iiko nomenclature before publishing drafts.")
+        drafts = Product.objects.select_for_update().filter(iiko_scope=scope, status=Product.Status.DRAFT)
+        if selected_ids:
+            drafts = drafts.filter(pk__in=selected_ids)
+        eligible, excluded = eligible_storefront_products(list(drafts.order_by("pk")), catalog, external)
+        ids = {product.pk for product in eligible}
+        for product in eligible:
+            self.stdout.write(f"{product.pk}: {product.iiko_name}")
+        for reason, total in sorted(excluded.items()):
+            self.stdout.write(f"Excluded {reason}: {total}")
+        if dry_run:
+            return
+        if ids != selected_ids:
+            raise CommandError(f"Not eligible as drafts: {', '.join(map(str, sorted(selected_ids - ids)))}.")
+        drafts.filter(pk__in=ids).update(status=Product.Status.PUBLIC)
+        self.stdout.write(f"Published {len(ids)} selected drafts.")

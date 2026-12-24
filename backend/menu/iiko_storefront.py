@@ -7,6 +7,11 @@ from .models import LANGUAGES, Category, IikoCatalogSyncState, IikoProductMappin
 SPECIAL_OFFER = re.compile(
     r"\b(?:sets?|lunch|course|event|combo|gacha|ланч|комбо|сеты?|гача)\b", re.IGNORECASE,
 )
+TECHNICAL_CATEGORIES = {"manga", "японча товарлар", "категория без имени"}
+
+
+def is_special_offer(offer):
+    return bool(SPECIAL_OFFER.search(offer.name) or offer.category_name.strip().casefold() in TECHNICAL_CATEGORIES)
 
 
 def scope_key(scope):
@@ -25,10 +30,13 @@ def public_products(scope):
 
 def sync_storefront(snapshot):
     # Called under the same organization lock and transaction as snapshot activation.
+    from .iiko_catalog import active_catalog
     from .iiko_external_menu import ExternalMenuIndex, decimal_text
+    from .iiko_pricing import CATALOG_AGE, SNAPSHOT_AGE, eligible_storefront_products, snapshot_fresh
 
     scope = scope_key(vars(snapshot))
-    if not IikoCatalogSyncState.objects.filter(scope=scope, storefront_import_enabled=True).exists():
+    state = IikoCatalogSyncState.objects.filter(scope=scope, storefront_import_enabled=True).first()
+    if not state:
         return
     external = ExternalMenuIndex(snapshot)
     categories = {}
@@ -46,6 +54,7 @@ def sync_storefront(snapshot):
     for mapping in IikoProductMapping.objects.filter(product__iiko_scope=scope, organization_id=snapshot.organization_id):
         bindings[mapping.product_id][mapping.variant_key] = mapping
 
+    new_products = []
     for uid, offers in external.products.items():
         product = products.get(uid)
         # The storefront has one category per card. Preserve the existing group
@@ -64,13 +73,14 @@ def sync_storefront(snapshot):
                  "category": offer.category_name, "category_uuid": str(offer.category_id),
                  "menu_item_id": str(offer.menu_item_id), "menu_item_size_id": str(offer.menu_item_size_id),
                  "type": offer.product_type, "hidden": offer.is_hidden,
-                 "special": bool(SPECIAL_OFFER.search(f"{offer.name} {offer.category_name}")),
+                 "special": is_special_offer(offer),
                  "has_modifier_schema": offer.has_modifier_schema, "modifier_groups": offer.modifier_groups}
                 for offer in offers
             ],
         }
         if product is None:
             product = Product.objects.create(iiko_scope=scope, iiko_uuid=uid, price=0, **data)
+            new_products.append(product)
         else:
             changes = {key: value for key, value in data.items() if getattr(product, key) != value}
             if changes:
@@ -94,3 +104,8 @@ def sync_storefront(snapshot):
     Product.objects.filter(iiko_scope=scope, iiko_available=True).exclude(
         iiko_uuid__in=external.products,
     ).update(iiko_available=False)
+    if new_products and state.storefront_published_at and snapshot_fresh(snapshot, SNAPSHOT_AGE):
+        catalog = active_catalog(snapshot.organization_id)
+        if snapshot_fresh(catalog, CATALOG_AGE):
+            public, _ = eligible_storefront_products(new_products, catalog, external)
+            Product.objects.filter(pk__in=[product.pk for product in public]).update(status=Product.Status.PUBLIC)
