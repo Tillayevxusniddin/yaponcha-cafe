@@ -87,6 +87,7 @@ function Workspace({ session, onLogout, theme }) {
   const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [loadError, setLoadError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
   const [notice, setNotice] = useState(null)
   const [editor, setEditor] = useState(null)
   const [deleting, setDeleting] = useState(null)
@@ -97,13 +98,18 @@ function Workspace({ session, onLogout, theme }) {
 
   useEffect(() => {
     const controller = new AbortController()
+    setRefreshing(true)
     Promise.all(Object.keys(resources).filter((key) => !['iiko', 'orders', 'orderSecurity'].includes(key) && permissions[key]?.view).map(async (key) => [
       key, await adminRequest(key + '/', { signal: controller.signal }),
     ])).then((entries) => {
+      if (controller.signal.aborted) return
       setData({ ...empty, ...Object.fromEntries(entries) })
       setReady(true)
+      setLoadError('')
     }).catch((error) => {
       if (!controller.signal.aborted) setLoadError(error)
+    }).finally(() => {
+      if (!controller.signal.aborted) setRefreshing(false)
     })
     return () => controller.abort()
   }, [permissions, attempt])
@@ -193,6 +199,7 @@ function Workspace({ session, onLogout, theme }) {
       {ready && resource === 'hours' && <HoursCatalog items={data.hours} access={access} edit={(record) => setEditor({ record })} remove={setDeleting} />}
       {ready && entry && !['iiko', 'orders', 'orderSecurity'].includes(resource) && resource !== 'gallery' && resource !== 'hours' && (
         <Catalog key={resource} resource={resource} data={data} permissions={permissions} access={access} legacyArchived={session.legacyArchived}
+          refresh={() => setAttempt((value) => value + 1)} refreshing={refreshing || updating !== null}
           canEditRelations={canEditRelations} edit={(record) => setEditor({ record })}
           remove={setDeleting} changeStatus={changeStatus} updating={updating} />
       )}

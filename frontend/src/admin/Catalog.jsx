@@ -4,6 +4,11 @@ import { resources } from './client'
 import { interpolate, useAdminCopy } from './i18n.jsx'
 
 const pageSize = 10
+const defaultSort = { key: 'position', direction: 1 }
+
+function searchText(value) {
+  return String(value ?? '').normalize('NFKC').replace(/[‘’ʻʼ`´]/g, "'").trim().toLowerCase()
+}
 
 export function Summary({ resource, data, permissions, status, setStatus, source }) {
   const { t, numbers } = useAdminCopy()
@@ -49,7 +54,7 @@ export function Summary({ resource, data, permissions, status, setStatus, source
   )
 }
 
-function Filters({ query, setQuery, category, setCategory, status, setStatus, categories, product, sort, selectSort, clear, source, setSource }) {
+function Filters({ query, setQuery, category, setCategory, status, setStatus, categories, product, sort, selectSort, clear, canClear, source, setSource, refresh, refreshing }) {
   const { t, name } = useAdminCopy()
   return (
     <div className="work-filters">
@@ -79,7 +84,8 @@ function Filters({ query, setQuery, category, setCategory, status, setStatus, ca
           <option value="name:-1">{t.sortNameReverse}</option>
           {product && <><option value="price:1">{t.sortPrice}</option><option value="price:-1">{t.sortPriceReverse}</option></>}
         </Select>
-        {(query || category !== 'all' || status !== 'all') && <Button variant="secondary" onClick={clear}>{t.clear}</Button>}
+        {canClear && <Button variant="secondary" onClick={clear}>{t.clear}</Button>}
+        <Button variant="secondary" onClick={refresh} disabled={refreshing}>{refreshing ? t.loading : t.refreshCatalog}</Button>
       </div>
     </div>
   )
@@ -159,12 +165,12 @@ function iikoPriceLabel(item, numbers, currency) {
   return (low === high ? numbers.format(low) : numbers.format(low) + '–' + numbers.format(high)) + ' ' + currency
 }
 
-export default function Catalog({ resource, data, permissions, access, legacyArchived, canEditRelations, edit, changeStatus, remove, updating }) {
+export default function Catalog({ resource, data, permissions, access, legacyArchived, canEditRelations, edit, changeStatus, remove, updating, refresh, refreshing }) {
   const { t, name, numbers, collator } = useAdminCopy()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [status, setStatus] = useState('all')
-  const [sort, setSort] = useState({ key: 'position', direction: 1 })
+  const [sort, setSort] = useState(defaultSort)
   const [page, setPage] = useState(1)
   const [source, setSource] = useState(() => legacyArchived || data[resource].some((item) => item.iiko_uuid) ? 'iiko' : 'legacy')
   const product = resource === 'products'
@@ -176,16 +182,22 @@ export default function Catalog({ resource, data, permissions, access, legacyArc
     subcategories: resource === 'subcategories' ? data.subcategories
       : data.subcategories.filter((item) => categories.some(({ id }) => id === item.category)),
   }
-  const matcher = query.trim().toLowerCase()
+  const matcher = searchText(query)
+  const selectedCategory = category === 'all' ? null : categories.find(({ id }) => id === Number(category))
+  const activeCategory = selectedCategory ? category : 'all'
+  const activeFilters = [
+    matcher ? `${t.searchName} — ${query.trim()}` : '',
+    selectedCategory ? `${t.category} — ${name(selectedCategory)}` : '',
+    product && status !== 'all' ? `${t.status} — ${t[status === 'public' && source === 'iiko' ? 'storefrontVisible' : status]}` : '',
+  ].filter(Boolean)
   const sortValue = (item) => sort.key === 'name' ? name(item)
     : sort.key === 'price' && item.iiko_uuid ? Math.min(...listedPrices(item), Number.MAX_SAFE_INTEGER) : item[sort.key]
   const rows = scoped[resource].filter((item) => (
-    (['uz', 'ru', 'en', 'ja'].some((lang) => item['name_' + lang].toLowerCase().includes(matcher))
-      || item.iiko_name?.toLowerCase().includes(matcher)
-      || item.iiko_uuid?.toLowerCase().includes(matcher)
-      || item.iiko_offers?.some((offer) => offer.article.includes(matcher) || offer.sku.toLowerCase().includes(matcher)))
+    (!matcher || [item.name_uz, item.name_ru, item.name_en, item.name_ja, item.iiko_name, item.iiko_uuid]
+      .some((value) => searchText(value).includes(matcher))
+      || item.iiko_offers?.some((offer) => [offer.article, offer.sku].some((value) => searchText(value).includes(matcher))))
     && (!product || status === 'all' || item.status === status)
-    && (resource === 'categories' || category === 'all' || item.category === Number(category))
+    && (resource === 'categories' || activeCategory === 'all' || item.category === Number(activeCategory))
   )).sort((left, right) => (
     ((sort.key === 'name' ? collator.compare(sortValue(left), sortValue(right)) : sortValue(left) - sortValue(right)) * sort.direction) || left.id - right.id
   ))
@@ -207,17 +219,23 @@ export default function Catalog({ resource, data, permissions, access, legacyArc
   function clear() {
     setQuery('')
     setCategory('all')
+    setSort(defaultSort)
     updateStatus('all')
   }
 
   return (
     <>
-      <Summary resource={resource} data={scoped} permissions={permissions} status={status} setStatus={updateStatus} source={source} />
+      <section aria-label={t.catalogTotals}>
+        <p className="work-filter-caption">{t.catalogTotals}</p>
+        <Summary resource={resource} data={scoped} permissions={permissions} status={status} setStatus={updateStatus} source={source} />
+      </section>
       <div className="ui-card work-panel">
         <Filters
           query={query} setQuery={(value) => { setQuery(value); setPage(1) }}
-          category={category} setCategory={(value) => { setCategory(value); setPage(1) }}
+          category={activeCategory} setCategory={(value) => { setCategory(value); setPage(1) }}
           status={status} setStatus={updateStatus} product={product} clear={clear}
+          canClear={Boolean(query || category !== 'all' || status !== 'all' || sort.key !== defaultSort.key || sort.direction !== defaultSort.direction)}
+          refresh={refresh} refreshing={refreshing}
           sort={sort} selectSort={(value) => {
             const [key, direction] = value.split(':')
             setSort({ key, direction: Number(direction) })
@@ -226,6 +244,10 @@ export default function Catalog({ resource, data, permissions, access, legacyArc
           source={source} setSource={legacyArchived || resource === 'subcategories' ? null : (value) => { setSource(value); clear() }}
           categories={resource !== 'categories' && permissions.categories.view ? categories : null}
         />
+        <div className="work-filter-feedback" role="status">
+          <strong>{interpolate(t.catalogResults, { total: numbers.format(rows.length) })}</strong>
+          {activeFilters.length > 0 && <span>{activeFilters.join(' · ')}</span>}
+        </div>
         {rows.length === 0 ? (
           <div className="work-empty">
             <span className="work-empty-icon" aria-hidden="true">{resources[resource]}</span>

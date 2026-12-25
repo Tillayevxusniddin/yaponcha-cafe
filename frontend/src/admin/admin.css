@@ -67,6 +67,12 @@ button.work-summary-card[aria-pressed="true"] { background: var(--pink-soft); }
 .work-panel { background: var(--card); border: 1px solid var(--ui-line); border-radius: 13px; overflow: hidden; box-shadow: var(--ui-shadow); }
 .work-filters, .work-filter-options { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
 .work-filters { justify-content: space-between; padding: 14px; }
+.work-filter-caption { margin: 0 0 8px; color: var(--muted); font-size: .83rem; }
+.work-filter-feedback {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
+  padding: 0 14px 12px; color: var(--muted); font-size: .83rem; overflow-wrap: anywhere;
+}
+.work-filter-feedback strong { color: var(--ink); }
 .work-search { position: relative; flex: 1 1 240px; max-width: 340px; }
 .work-search input { width: 100%; padding-left: 35px; }
 .work-search-icon { position: absolute; top: 16px; left: 13px; width: 12px; height: 12px; border: 1.5px solid var(--muted); border-radius: 50%; pointer-events: none; }
