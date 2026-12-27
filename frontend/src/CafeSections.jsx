@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Copy } from './i18n.jsx'
 import { Brand, Button, Status } from './ui/components.jsx'
 import haru from '../../images/haru.svg'
@@ -7,9 +7,9 @@ import midori from '../../images/midori.svg'
 import nodate from '../../images/nodate.webp'
 import omusubi from '../../images/omusubi.webp'
 import parfait from '../../images/yaponcha.webp'
+import cityMap from '../../images/visit-map.svg'
 
 const mapLink = 'https://yandex.uz/maps/org/yaponcha_anime_cafe/185333215431/?ll=69.244604%2C41.314524&z=17'
-const mapPreview = 'https://yandex.uz/map-widget/v1/?ll=69.244604%2C41.314524&z=17&ol=biz&oid=185333215431'
 const instagramLink = 'https://www.instagram.com/yaponcha_animecafe'
 
 export function Heading({ title, description }) {
@@ -154,49 +154,89 @@ export function CafeFacts({ t }) {
   )
 }
 
+function Gallery({ t, photos, lang }) {
+  const [paused, setPaused] = useState(false)
+  // Half of the loop must be wider than the screen, so a short gallery repeats up to eight cards.
+  const loop = photos?.length
+    ? Array.from({ length: Math.ceil(8 / photos.length) }, () => photos).flat()
+    : []
+  return (
+    <section id="gallery" className="site-section" hidden={!loop.length}>
+      <div className="wrap gal-head">
+        <Heading title={t.galleryTitle} description={t.gallerySub} />
+        <Button className="gal-control" variant="icon" aria-label={paused ? t.resume : t.pause} onClick={() => setPaused(!paused)}>
+          {paused ? '▶' : 'Ⅱ'}
+        </Button>
+      </div>
+      <div className="gal" data-paused={paused}>
+        <div className="gal-track" style={{ '--gal-count': loop.length }}>
+          {[0, 1].map((copy) => (
+            <div className="gal-group" key={copy} aria-hidden={copy === 1}>
+              {loop.map(({ id, cover, caption }, index) => (
+                <figure key={index + '-' + id} aria-hidden={index >= photos.length || undefined}>
+                  <img src={cover} loading="lazy" decoding="async" alt="" />
+                  <figcaption>
+                    {caption[lang]}
+                    {lang !== 'ja' && <span lang="ja">{caption.ja}</span>}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function CityMap({ t }) {
+  return (
+    <div className="visit-map">
+      <div className="visit-map-art" aria-hidden="true">
+        <svg viewBox="-1100 -560 2200 1120">
+          <use href={cityMap + '#map'} />
+          <path className="visit-route" d="M-78 227l1 28-20 0-1 21-10 0 2-43 31-53 12-35 2-44 15 4 15 0 44-44L0 0" />
+        </svg>
+      </div>
+      <span className="visit-metro"><b aria-hidden="true">M</b>{t.metroNote}</span>
+      <a className="visit-pin" href={mapLink} target="_blank" rel="noopener" aria-label={'Yaponcha Anime Cafe — ' + t.openMap}>
+        <svg viewBox="0 0 48 60" width="58" height="72" aria-hidden="true">
+          <path className="visit-pin-body" d="M24 1a23 23 0 0 1 23 23c0 15-16 23-23 35C17 47 1 39 1 24A23 23 0 0 1 24 1Z" />
+          <path className="visit-pin-cup" d="M13 20h19v8a8 8 0 0 1-8 8h-3a8 8 0 0 1-8-8Zm19 2h2a4 4 0 0 1 0 8h-2M19 11v4m7-4v4" />
+        </svg>
+        <strong>Yaponcha Anime Cafe</strong>
+      </a>
+      <a className="visit-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+    </div>
+  )
+}
+
 export function Visit({ t, hours, gallery, lang }) {
   return (
     <>
-      <section id="gallery" className="site-section" hidden={!gallery?.length}>
-        <div className="wrap">
-          <Heading title={t.galleryTitle} description={t.gallerySub} />
-          <div className="gal">
-            {gallery?.map(({ id, cover, caption }) => (
-              <figure key={id}>
-                <div className="gallery-image"><img src={cover} loading="lazy" decoding="async" alt="" /></div>
-                <figcaption>{caption[lang]}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
+      <Gallery t={t} photos={gallery} lang={lang} />
 
       <section id="visit" className="site-section visit">
+        <CityMap t={t} />
         <div className="wrap">
-          <Heading title={t.visitTitle} description={t.visitSub} />
-          <div className="visit-grid">
-            <a className="visit-map ui-card" href={mapLink} target="_blank" rel="noopener" aria-label={t.openMap}>
-              <iframe src={mapPreview} title={t.openMap} loading="lazy" tabIndex={-1} aria-hidden="true" />
-              <span className="map-caption"><strong>{t.openMap}</strong><small>{t.metroNote}</small></span>
-            </a>
-            <div className="ui-card visit-info">
-              <dl>
-                <div><dt>{t.addressLabel}</dt><dd>{t.addressFull}</dd></div>
-                {hours && <div><dt>{t.hoursLabel}</dt><dd>{hours.label} <Status tone={hours.open ? 'active' : 'closed'}>{hours.open ? t.open : t.closed}</Status>
-                  {hours.exception && <small>{t.specialHours}</small>}
-                  <details className="weekly-hours">
-                    <summary>{t.weeklyHours}</summary>
-                    <ul>{t.weekdays.split('|').map((day, index) => <li key={day}><span>{day}</span><span>{hours.weekly[index]}</span></li>)}</ul>
-                  </details>
-                </dd></div>}
-                <div><dt>{t.phoneLabel}</dt><dd><a href="tel:+998501520359">+998 50 152 03 59</a></dd></div>
-                <div><dt>{t.instagramLabel}</dt><dd><a href={instagramLink} target="_blank" rel="noopener">@yaponcha_animecafe</a></dd></div>
-              </dl>
-              <div className="map-links">
-                <Button href={mapLink} target="_blank" rel="noopener">{t.openMap}</Button>
-                <Button href="https://www.google.com/maps/search/?api=1&query=41.314524,69.244604" target="_blank" rel="noopener" variant="secondary">{t.openGoogleMap}</Button>
-                <Button href="https://taxi.yandex.uz/uz/order?gfrom=41.314524,69.244604" target="_blank" rel="noopener" variant="secondary">{t.callTaxi}</Button>
-              </div>
+          <div className="visit-info">
+            <Heading title={t.visitTitle} description={t.visitSub} />
+            <dl>
+              <div className="visit-address"><dt>{t.addressLabel}</dt><dd>{t.addressFull}</dd></div>
+              {hours && <div><dt>{t.hoursLabel}</dt><dd>{hours.label} <Status tone={hours.open ? 'active' : 'closed'}>{hours.open ? t.open : t.closed}</Status>
+                {hours.exception && <small>{t.specialHours}</small>}
+                <details className="weekly-hours">
+                  <summary>{t.weeklyHours}</summary>
+                  <ul>{t.weekdays.split('|').map((day, index) => <li key={day}><span>{day}</span><span>{hours.weekly[index]}</span></li>)}</ul>
+                </details>
+              </dd></div>}
+              <div><dt>{t.phoneLabel}</dt><dd><a href="tel:+998501520359">+998 50 152 03 59</a></dd></div>
+              <div><dt>{t.instagramLabel}</dt><dd><a href={instagramLink} target="_blank" rel="noopener">@yaponcha_animecafe</a></dd></div>
+            </dl>
+            <div className="map-links">
+              <Button href={mapLink} target="_blank" rel="noopener">{t.openMap}</Button>
+              <Button href="https://www.google.com/maps/search/?api=1&query=41.314524,69.244604" target="_blank" rel="noopener" variant="secondary">{t.openGoogleMap}</Button>
+              <Button href="https://taxi.yandex.uz/uz/order?gfrom=41.314524,69.244604" target="_blank" rel="noopener" variant="secondary">{t.callTaxi}</Button>
             </div>
           </div>
         </div>
