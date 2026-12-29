@@ -10,7 +10,7 @@ from menu.iiko import IikoClient, IikoError
 from menu.iiko_catalog import active_catalog, catalog_uuid
 from menu.iiko_external_menu import active_external_menu, external_scope
 from menu.models import IikoCatalogSyncState, IikoTableReservation, Order
-from menu.order_security import current_policy, location_configured, pin_status
+from menu.order_security import current_policy, location_configured
 from menu.order_service import submission_enabled
 from .sync_iiko_snapshots import sync_scope
 
@@ -39,11 +39,9 @@ class Command(BaseCommand):
                           f"sync_retry_at={state.retry_at if state else None}")
         now = timezone.now()
         policy = current_policy()
-        pin = pin_status(policy, now)
         configured = location_configured(policy)
         protected = IikoTableReservation.objects.filter(protected=True, expires_at__lte=now - timedelta(minutes=5)).count()
-        self.stdout.write(f"iiko_security pin={pin} pin_expires_at={policy.pin_expires_at if policy else None} "
-                          f"geolocation_configured={configured} overdue_protected={protected}")
+        self.stdout.write(f"iiko_security geolocation_configured={configured} overdue_protected={protected}")
         terminal_ok = None
         if options["check_terminal"]:
             try:
@@ -53,5 +51,5 @@ class Command(BaseCommand):
             except (IikoError, ValueError):
                 terminal_ok = False
             self.stdout.write(f"iiko_terminal alive={terminal_ok}")
-        if catalog_stale or stale or not configured or pin != "active" or terminal_ok is False:
+        if catalog_stale or stale or not configured or terminal_ok is False:
             raise CommandError("iiko readiness tekshiruvi muvaffaqiyatsiz.")

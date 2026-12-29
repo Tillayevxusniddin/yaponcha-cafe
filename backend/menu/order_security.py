@@ -3,16 +3,14 @@ import math
 from hashlib import sha256
 from uuid import UUID, uuid4
 
-from django.contrib.auth.hashers import check_password, make_password
 from django.core import signing
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
 
 from .checkout import CheckoutRejected, QUOTE_AGE, QUOTE_SALT
 from .models import OrderSecurityPolicy
 
 PROOF_SECONDS = 60
-GRANT_SALT = "menu.order.access.v1"
+GRANT_SALT = "menu.order.access.v2"
 
 
 def current_policy(*, lock=False):
@@ -26,30 +24,9 @@ def location_configured(policy):
     return bool(policy and policy.location_enabled and policy.latitude is not None and policy.longitude is not None)
 
 
-def pin_status(policy, now):
-    if not policy or not policy.pin_hash or not policy.pin_expires_at:
-        return "not_configured"
-    return "active" if policy.pin_expires_at > now else "expired"
-
-
-def require_policy(policy, now):
-    status = pin_status(policy, now)
-    if status == "expired":
-        raise CheckoutRejected("pin_expired", 403)
-    if status != "active" or not location_configured(policy):
+def require_policy(policy):
+    if not location_configured(policy):
         raise CheckoutRejected("order_security_unavailable", 503)
-
-
-def pin_secret(pin):
-    return salted_hmac("menu.order.pin.v1", pin, algorithm="sha256").hexdigest()
-
-
-def hash_pin(pin):
-    return make_password(pin_secret(pin))
-
-
-def valid_pin(pin, policy):
-    return check_password(pin_secret(pin), policy.pin_hash)
 
 
 def distance_m(latitude, longitude, cafe_latitude, cafe_longitude):
@@ -97,7 +74,7 @@ def quote_binding(data):
 def issue_grant(data, session_key, policy, expires):
     return signing.dumps({
         "id": str(uuid4()), "session": session_digest(session_key), "quote": quote_binding(data),
-        "version": str(policy.version), "pin": str(policy.pin_generation), "expires": expires,
+        "version": str(policy.version), "expires": expires,
     }, salt=GRANT_SALT)
 
 
@@ -113,8 +90,8 @@ def grant_id(data, session_key, *, lock=False):
         raise CheckoutRejected("authorization_required", 403) from None
     policy = current_policy(lock=lock)
     now = timezone.now()
-    require_policy(policy, now)
-    if (claim["version"] != str(policy.version) or claim["pin"] != str(policy.pin_generation)
+    require_policy(policy)
+    if (claim["version"] != str(policy.version)
             or claim["expires"] <= now.timestamp()):
         raise CheckoutRejected("authorization_required", 403)
     return nonce

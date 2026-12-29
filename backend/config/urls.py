@@ -9,7 +9,7 @@ from menu.cart import CartCatalogView
 from menu.checkout import CheckoutValidationView
 from menu.iiko_admin import IikoAdminView
 from menu.order_api import AdminOrderReconcileView, AdminOrdersView, PublicOrderStatusView, PublicOrderView
-from menu.order_security_api import AdminOrderPinView, AdminOrderSecurityView, OrderAuthorizationView
+from menu.order_security_api import AdminOrderSecurityView, OrderAuthorizationView
 from menu.management_api import (
     CategoriesView, GalleryView, OpeningHoursView, ProductsView, SubCategoriesView,
     login_view, logout_view, session_view,
@@ -31,7 +31,6 @@ urlpatterns = [
     path("api/orders/", PublicOrderView.as_view()),
     path("api/orders/authorize/", OrderAuthorizationView.as_view()),
     path("api/admin/order-security/", AdminOrderSecurityView.as_view()),
-    path("api/admin/order-security/pin/", AdminOrderPinView.as_view()),
     path("api/orders/status/", PublicOrderStatusView.as_view()),
     path("api/admin/login/", login_view),
     path("api/admin/logout/", logout_view),

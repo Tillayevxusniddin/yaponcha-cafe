@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
@@ -13,25 +12,19 @@ from django.utils import timezone
 
 from .checkout import QUOTE_SALT, CheckoutRejected
 from .models import Order, OrderSecurityAudit, OrderSecurityPolicy
-from .order_security import GRANT_SALT, hash_pin, issue_grant, valid_pin
+from .order_security import GRANT_SALT, issue_grant
 from .order_service import reconcile, submit_order
 from . import test_orders
 
 AUTHORIZE = "/api/orders/authorize/"
 ADMIN = "/api/admin/order-security/"
-PIN = ADMIN + "pin/"
 
 
 def create_policy():
-    now = timezone.now()
-    return OrderSecurityPolicy.objects.create(
-        location_enabled=True, latitude=10, longitude=20, pin_hash=hash_pin("0421"),
-        pin_created_at=now, pin_expires_at=now + timedelta(hours=24),
-    )
+    return OrderSecurityPolicy.objects.create(location_enabled=True, latitude=10, longitude=20)
 
 
-@override_settings(SHOPPING_CART_ENABLED=True, CHECKOUT_ENABLED=True, ORDER_SUBMISSION_ENABLED=True,
-                   PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(SHOPPING_CART_ENABLED=True, CHECKOUT_ENABLED=True, ORDER_SUBMISSION_ENABLED=True)
 class AuthorizationTests(TestCase):
     def setUp(self):
         self.policy = create_policy()
@@ -42,28 +35,24 @@ class AuthorizationTests(TestCase):
             "items": [{"product_id": 1, "variant_key": "default", "quantity": 1}],
             "quote_token": signing.dumps("fixture", salt=QUOTE_SALT),
             "latitude": 10, "longitude": 20, "accuracy": 5,
-            "measured_at": int(timezone.now().timestamp() * 1000), "pin": "0421",
+            "measured_at": int(timezone.now().timestamp() * 1000),
         }
 
     def verify(self, **changes):
         return self.client.post(AUTHORIZE, {**self.body, **changes}, content_type="application/json")
 
-    def test_valid_pair_grant_contains_no_coordinates_or_pin(self):
+    def test_geolocation_only_grant_contains_no_coordinates(self):
         response = self.verify()
         self.assertEqual(response.status_code, 200)
         token = response.json()["authorization_grant"]
         claim = signing.loads(token, salt=GRANT_SALT)
-        self.assertEqual(set(claim), {"id", "session", "quote", "version", "pin", "expires"})
-        self.assertEqual(claim["pin"], str(self.policy.pin_generation))
-        self.assertNotIn("0421", response.content.decode())
+        self.assertEqual(set(claim), {"id", "session", "quote", "version", "expires"})
         self.assertIn("no-store", response.headers["Cache-Control"])
 
-    def test_pin_and_location_checks(self):
+    def test_location_and_legacy_request_fields(self):
         for changes, expected in (
-            ({"pin": "1111"}, "pin_invalid"),
             ({"latitude": 10.002}, "outside_cafe"),
-            ({"latitude": 10.002, "pin": "1111"}, "outside_cafe"),
-            ({"pin": ""}, "pin_required"),
+            ({"pin": "1111"}, "location_invalid"),
             ({"latitude": None}, "location_invalid"),
         ):
             with self.subTest(changes=changes):
@@ -79,13 +68,25 @@ class AuthorizationTests(TestCase):
         ):
             self.assertEqual(self.verify(**changes).json().get("status"), expected)
 
+    def test_twenty_meter_radius_preserves_the_accuracy_margin(self):
+        OrderSecurityPolicy.objects.update(radius_m=20, max_accuracy_m=10)
+        for changes, expected in (
+            ({"latitude": 10.00010, "accuracy": 5}, None),
+            ({"latitude": 10.00016, "accuracy": 5}, "location_inaccurate"),
+            ({"latitude": 10.00019, "accuracy": 5}, "outside_cafe"),
+            ({"accuracy": 11}, "location_inaccurate"),
+        ):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.verify(**changes).json().get("status"), expected)
+
     def test_invalid_json_coordinates(self):
         for changes in ({"latitude": 91}, {"longitude": -181}, {"accuracy": "NaN"}, {"longitude": True}):
             self.assertEqual(self.verify(**changes).json()["status"], "location_invalid")
 
-    def test_session_rate_limit_keeps_other_session_usable(self):
+    @patch("menu.order_limits.time", return_value=12345)
+    def test_session_rate_limit_keeps_other_session_usable(self, _clock):
         for _ in range(5):
-            self.assertEqual(self.verify(pin="1111").status_code, 403)
+            self.assertEqual(self.verify(latitude=10.002).status_code, 403)
         self.assertEqual(self.verify().status_code, 429)
         another = Client()
         session = another.session
@@ -93,44 +94,54 @@ class AuthorizationTests(TestCase):
         session.save()
         self.assertEqual(another.post(AUTHORIZE, self.body, content_type="application/json").status_code, 200)
 
-    def test_ip_limit_applies_across_new_sessions(self):
+    @patch("menu.order_limits.time", return_value=12345)
+    def test_ip_limit_applies_across_new_sessions(self, _clock):
         for _ in range(12):
             another = Client()
             session = another.session
             session["order_session"] = True
             session.save()
-            self.assertEqual(another.post(AUTHORIZE, {**self.body, "pin": "1111"}, content_type="application/json").status_code, 403)
+            self.assertEqual(another.post(AUTHORIZE, {**self.body, "latitude": 10.002}, content_type="application/json").status_code, 403)
         self.assertEqual(self.verify().status_code, 429)
 
-    def test_expired_pin_missing_configuration_and_disabled_order(self):
+    def test_legacy_pin_state_is_ignored_and_location_fails_closed(self):
         OrderSecurityPolicy.objects.update(pin_expires_at=timezone.now())
-        self.assertEqual(self.verify().json()["status"], "pin_expired")
-        OrderSecurityPolicy.objects.update(pin_expires_at=timezone.now() + timedelta(hours=1), latitude=None)
+        self.assertEqual(self.verify().status_code, 200)
+        OrderSecurityPolicy.objects.update(location_enabled=False)
+        self.assertEqual(self.verify().status_code, 503)
+        OrderSecurityPolicy.objects.update(location_enabled=True, latitude=None)
         self.assertEqual(self.verify().status_code, 503)
         with self.settings(CHECKOUT_ENABLED=False, SHOPPING_CART_ENABLED=False, ORDER_SUBMISSION_ENABLED=False):
             self.assertEqual(self.verify().status_code, 404)
 
-    def test_admin_permissions_csrf_and_rotation_audit(self):
+    def test_admin_policy_permissions_csrf_and_audit(self):
         staff = get_user_model().objects.create_user("reader", is_staff=True)
         staff.user_permissions.add(Permission.objects.get(codename="view_ordersecuritypolicy"))
         client = Client(enforce_csrf_checks=True)
         client.force_login(staff)
         response = client.get(ADMIN)
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("pin_hash", response.json())
+        self.assertFalse(any(key.startswith("pin") for key in response.json()))
         csrf = client.get("/api/admin/session/").json()["csrf"]
-        self.assertEqual(client.post(PIN, {"hours": 24}, content_type="application/json", HTTP_X_CSRFTOKEN=csrf).status_code, 403)
-        staff.user_permissions.add(Permission.objects.get(codename="rotate_order_pin"))
-        self.assertEqual(client.post(PIN, {"hours": 24}, content_type="application/json").status_code, 403)
-        self.assertEqual(client.post(PIN, {"hours": 24, "pin": "0421"}, content_type="application/json", HTTP_X_CSRFTOKEN=csrf).status_code, 409)
-        response = client.post(PIN, {"hours": 48}, content_type="application/json", HTTP_X_CSRFTOKEN=csrf)
+        data = {"latitude": 10, "longitude": 20, "radius_m": 80, "max_accuracy_m": 50, "location_enabled": True}
+        self.assertEqual(client.put(ADMIN, data, content_type="application/json", HTTP_X_CSRFTOKEN=csrf).status_code, 403)
+        staff.user_permissions.add(Permission.objects.get(codename="change_ordersecuritypolicy"))
+        self.assertEqual(client.put(ADMIN, data, content_type="application/json").status_code, 403)
+        response = client.put(ADMIN, data, content_type="application/json", HTTP_X_CSRFTOKEN=csrf)
         self.assertEqual(response.status_code, 200)
-        self.assertRegex(response.json()["new_pin"], r"^[0-9]{4}$")
-        self.policy.refresh_from_db()
-        self.assertFalse(valid_pin("0421", self.policy))
-        self.assertEqual(self.policy.pin_expires_at - self.policy.pin_created_at, timedelta(hours=48))
+        self.assertEqual(response.json()["radius_m"], 80)
         self.assertEqual(OrderSecurityAudit.objects.get().actor, staff)
-        self.assertNotIn("new_pin", client.get(ADMIN).json())
+        self.assertEqual(client.post(ADMIN + "pin/").status_code, 404)
+
+    @patch("menu.order_limits.time", return_value=12345)
+    @patch("menu.checkout.validate_checkout")
+    def test_checkout_rate_limit_runs_before_iiko_validation(self, validate, _clock):
+        for _ in range(40):
+            self.assertEqual(self.client.post("/api/checkout/validate/", {}, content_type="application/json").status_code, 400)
+        response = self.client.post("/api/checkout/validate/", {"items": self.body["items"]},
+                                    content_type="application/json")
+        self.assertEqual(response.status_code, 429)
+        validate.assert_not_called()
 
 
 @test_orders.order_flow_settings
@@ -169,12 +180,15 @@ class OrderGrantTests(test_orders.OrderFlowFixture, TransactionTestCase):
             with self.assertRaises(CheckoutRejected) as failure:
                 submit_order(data, client=self.iiko, session_key=session)
             self.assertEqual(failure.exception.code, "authorization_required")
-        for field in ("pin_generation", "version"):
-            setattr(self.policy, field, uuid4())
-            self.policy.save(update_fields=(field,))
-            with self.assertRaises(CheckoutRejected):
-                submit_order(self.data, client=self.iiko, session_key=self.session)
-            self.data["authorization_grant"] = self.grant()
+        previous = signing.loads(self.data["authorization_grant"], salt=GRANT_SALT)
+        old_token = signing.dumps(previous, salt="menu.order.access.v1")
+        with self.assertRaises(CheckoutRejected):
+            submit_order({**self.data, "authorization_grant": old_token},
+                         client=self.iiko, session_key=self.session)
+        self.policy.version = uuid4()
+        self.policy.save(update_fields=("version",))
+        with self.assertRaises(CheckoutRejected):
+            submit_order(self.data, client=self.iiko, session_key=self.session)
         self.iiko.create_table_order.assert_not_called()
 
     def test_replay_blocked_and_idempotent_existing_retrieval(self):

@@ -473,6 +473,7 @@ class IikoCatalogSyncState(models.Model):
 class OrderSecurityPolicy(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     version = models.UUIDField(default=uuid4, editable=False)
+    # Kept for compatibility with the deployed schema and code rollback.
     pin_generation = models.UUIDField(default=uuid4, editable=False)
     pin_hash = models.CharField(max_length=128, blank=True, editable=False)
     pin_created_at = models.DateTimeField(null=True)

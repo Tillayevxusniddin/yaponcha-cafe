@@ -51,10 +51,10 @@ else
     printf 'http_last_5000=unknown\n'
 fi
 journalctl -u yaponcha-api.service --since "$minutes minutes ago" -o cat --no-pager |
-    awk '/^order_access result=pin_invalid$/ {pin++}
+    awk '
          /^order_access result=(location_inaccurate|outside_cafe|location_stale)$/ {geo++}
          /^order_access result=rate_limited$/ {rate++}
-         END {printf "access_last_30m pin_invalid=%d geofence_rejected=%d rate_limited=%d\n",pin,geo,rate}'
+         END {printf "access_last_30m geofence_rejected=%d rate_limited=%d\n",geo,rate}'
 
 if ! runuser -u yaponcha -- "$root/current/backend/.venv/bin/python" "$root/current/backend/manage.py" \
     check_iiko_readiness --check-terminal --settings=config.settings_production; then
