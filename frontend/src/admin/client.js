@@ -17,7 +17,6 @@ export async function adminRequest(path, { method = 'GET', body, csrf, signal } 
     else if (response.status === 403) error.translationKey = 'accessDenied'
     else if (path.startsWith('iiko/') && response.status === 409) error.translationKey = 'iikoConflict'
     else if (path.startsWith('iiko/') && response.status === 502) error.translationKey = 'iikoSyncFailed'
-    else if (result?.status === 'pin_reused') error.translationKey = 'pinReused'
     else if (response.status === 409) error.translationKey = 'protectedRecord'
     else if (response.status === 400) {
       if (path.startsWith('iiko/') && result?.size_uuid) error.translationKey = 'iikoInvalidSize'

@@ -3,7 +3,7 @@ import { Button } from '../ui/components.jsx'
 import { checkoutPayload } from './checkoutPayload.js'
 import { orderCopy, orderMessage } from './orderCopy.js'
 
-const accessErrors = ['authorization_required', 'pin_expired', 'order_security_unavailable']
+const accessErrors = ['authorization_required', 'order_security_unavailable']
 const storageKey = 'yaponcha.order-attempt.v1'
 const previousOrderKey = 'yaponcha.confirmed-order.v1'
 const completed = (status) => status === 'failed' || status === 'confirmed'

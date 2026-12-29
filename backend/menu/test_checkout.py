@@ -46,6 +46,16 @@ class CheckoutTests(TestCase):
         self.assertNotIn("checkout_enabled", self.client.get("/api/cart/catalog/").json())
         client.assert_not_called()
 
+    @override_settings(ORDER_SUBMISSION_ENABLED=True)
+    @patch("menu.checkout.fetch_stops", return_value=set())
+    @patch("menu.checkout.IikoClient")
+    def test_first_valid_quote_prepares_geo_session_without_a_reservation(self, client, _stops):
+        result = self.submit().json()
+        self.assertEqual(result["status"], "review")
+        self.assertTrue(self.client.session["order_session"])
+        self.assertFalse(IikoTableReservation.objects.exists())
+        client.return_value.create_table_order.assert_not_called()
+
     @patch("menu.checkout.fetch_stops", return_value=set())
     @patch("menu.checkout.IikoClient")
     def test_server_totals_quote_and_revalidation_no_reservation(self, client, stops):

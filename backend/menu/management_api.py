@@ -48,7 +48,6 @@ def session_data(request):
             "orderSecurity": {
                 "view": user.is_authenticated and user.is_staff and user.has_perm("menu.view_ordersecuritypolicy"),
                 "change": user.is_authenticated and user.is_staff and user.has_perm("menu.change_ordersecuritypolicy"),
-                "rotate": user.is_authenticated and user.is_staff and user.has_perm("menu.rotate_order_pin"),
             },
             "orders": {"view": permitted(user, Order, "view"), "reconcile": permitted(user, Order, "reconcile")},
             "iiko": {

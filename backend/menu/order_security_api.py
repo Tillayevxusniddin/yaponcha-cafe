@@ -1,6 +1,4 @@
 import logging
-import secrets
-from datetime import timedelta
 from math import isfinite
 from uuid import uuid4
 
@@ -18,10 +16,9 @@ from rest_framework.views import APIView
 from .checkout import CheckoutInput, CheckoutRejected, StrictSerializer, error
 from .management_api import permitted
 from .models import OrderSecurityAudit, OrderSecurityPolicy
-from .order_api import OrderJsonParser, client_address, rate_limit
+from .order_limits import OrderJsonParser, client_address, rate_limit
 from .order_security import (
-    current_policy, hash_pin, issue_grant, location_configured, pin_status, require_policy,
-    valid_pin, verify_location, verify_quote_signature,
+    current_policy, issue_grant, location_configured, require_policy, verify_location, verify_quote_signature,
 )
 from .order_service import submission_enabled
 
@@ -44,7 +41,6 @@ class JsonCoordinate(serializers.FloatField):
 class AuthorizationInput(CheckoutInput):
     after_order_key = serializers.UUIDField(required=False)
     quote_token = serializers.CharField(max_length=4096)
-    pin = serializers.RegexField(r"\A[0-9]{4}\Z", trim_whitespace=False)
     latitude = JsonCoordinate(min_value=-90, max_value=90)
     longitude = JsonCoordinate(min_value=-180, max_value=180)
     accuracy = JsonCoordinate(min_value=0)
@@ -73,25 +69,18 @@ class OrderAuthorizationView(APIView):
             return error("rate_limited", 429)
         serializer = AuthorizationInput(data=request.data)
         if not serializer.is_valid():
-            return error("pin_required" if "pin" in serializer.errors else "location_invalid", 400)
+            return error("location_invalid", 400)
         data = serializer.validated_data
         policy = current_policy()
         now = timezone.now()
         try:
             verify_quote_signature(data["quote_token"])
-            require_policy(policy, now)
+            require_policy(policy)
             expires = verify_location(policy, data, now)
-            if not valid_pin(data["pin"], policy):
-                raise CheckoutRejected("pin_invalid", 403)
         except CheckoutRejected as exc:
             logger.info("order_access result=%s", exc.code)
             return error(exc.code, exc.status)
         return Response({"authorization_grant": issue_grant(data, session, policy, expires)})
-
-
-class PinInput(StrictSerializer):
-    pin = serializers.RegexField(r"\A[0-9]{4}\Z", required=False, trim_whitespace=False)
-    hours = serializers.ChoiceField(choices=(24, 48, 72))
 
 
 class PolicyInput(StrictSerializer):
@@ -111,8 +100,6 @@ class PolicyInput(StrictSerializer):
 def policy_response(policy):
     policy = policy or OrderSecurityPolicy()
     return {
-        "pin_status": pin_status(policy, timezone.now()), "pin_created_at": policy.pin_created_at,
-        "pin_expires_at": policy.pin_expires_at,
         "latitude": policy.latitude, "longitude": policy.longitude,
         "radius_m": policy.radius_m, "max_accuracy_m": policy.max_accuracy_m,
         "location_enabled": policy.location_enabled, "location_configured": location_configured(policy),
@@ -148,33 +135,3 @@ class AdminOrderSecurityView(APIView):
                 policy.save()
                 OrderSecurityAudit.objects.create(actor=request.user, event="policy_changed")
         return Response(policy_response(policy))
-
-
-@method_decorator(never_cache, name="dispatch")
-class AdminOrderPinView(AdminOrderSecurityView):
-    http_method_names = ["post", "options"]
-
-    def post(self, request):
-        if (not permitted(request.user, OrderSecurityPolicy, "view")
-                or not request.user.has_perm("menu.rotate_order_pin")):
-            return error("forbidden", 403)
-        serializer = PinInput(data=request.data)
-        if not serializer.is_valid():
-            return error("invalid_input", 400)
-        with transaction.atomic():
-            policy, _ = OrderSecurityPolicy.objects.select_for_update().get_or_create(pk=1)
-            pin = serializer.validated_data.get("pin")
-            if pin is not None and policy.pin_hash and valid_pin(pin, policy):
-                return error("pin_reused", 409)
-            if pin is None:
-                while True:
-                    pin = f"{secrets.randbelow(10000):04d}"
-                    if not policy.pin_hash or not valid_pin(pin, policy):
-                        break
-            now = timezone.now()
-            policy.pin_hash, policy.pin_generation = hash_pin(pin), uuid4()
-            policy.pin_created_at = now
-            policy.pin_expires_at = now + timedelta(hours=serializer.validated_data["hours"])
-            policy.save()
-            OrderSecurityAudit.objects.create(actor=request.user, event="pin_rotated")
-        return Response({**policy_response(policy), "new_pin": pin})

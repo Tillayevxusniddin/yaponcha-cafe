@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Button, Select } from '../ui/components.jsx'
+import { Button } from '../ui/components.jsx'
 import { adminRequest } from './client.js'
 import { useAdminCopy } from './i18n.jsx'
+import { locate } from '../location.js'
 import { orderSecurityCopy } from './orderSecurityCopy.js'
 
 const fields = {
@@ -15,11 +16,9 @@ export default function OrderSecurity({ access, csrf }) {
   const { lang, t, errorText } = useAdminCopy()
   const copy = orderSecurityCopy[lang]
   const [config, setConfig] = useState(null)
-  const [pin, setPin] = useState('')
-  const [reveal, setReveal] = useState('')
-  const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [gpsMessage, setGpsMessage] = useState('')
   const [saved, setSaved] = useState(false)
   const saving = useRef(false)
   useEffect(() => {
@@ -30,33 +29,53 @@ export default function OrderSecurity({ access, csrf }) {
     return () => controller.abort()
   }, [])
 
-  async function update(event, rotate) {
+  async function update(event) {
     event.preventDefault()
     if (saving.current) return
     saving.current = true
     setBusy(true)
-    setReveal('')
     setSaved(false)
     setError('')
     try {
-      const body = rotate ? { hours: Number(hours), ...(pin && { pin }) } : {
+      const body = {
         latitude: config.latitude === '' ? null : config.latitude,
         longitude: config.longitude === '' ? null : config.longitude,
         radius_m: Number(config.radius_m), max_accuracy_m: Number(config.max_accuracy_m),
         location_enabled: config.location_enabled,
       }
-      const { new_pin: newPin, ...result } = await adminRequest(rotate ? 'order-security/pin/' : 'order-security/', {
-        method: rotate ? 'POST' : 'PUT', body, csrf,
-      })
-      setConfig(result)
-      setReveal(newPin || '')
+      setConfig(await adminRequest('order-security/', { method: 'PUT', body, csrf }))
       setSaved(true)
     } catch (failure) {
       setError(failure)
     } finally {
       saving.current = false
       setBusy(false)
-      if (rotate) setPin('')
+    }
+  }
+
+  async function useCurrentPosition() {
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    setSaved(false)
+    setError('')
+    setGpsMessage('')
+    try {
+      const point = await locate()
+      if (!Number.isFinite(point.accuracy) || point.accuracy <= 0 || point.accuracy > 10) {
+        setGpsMessage(copy.positionInaccurate)
+        return
+      }
+      setConfig((current) => ({
+        ...current, latitude: point.latitude.toFixed(6), longitude: point.longitude.toFixed(6),
+        radius_m: 20, max_accuracy_m: 10,
+      }))
+      setGpsMessage(copy.positionReady)
+    } catch {
+      setGpsMessage(copy.positionUnavailable)
+    } finally {
+      saving.current = false
+      setBusy(false)
     }
   }
 
@@ -67,22 +86,9 @@ export default function OrderSecurity({ access, csrf }) {
   if (!config) return <p className="work-panel" role={error ? 'alert' : 'status'}>{error ? errorText(error) : t.loading}</p>
   const labels = { latitude: copy.latitude, longitude: copy.longitude, radius_m: copy.radius, max_accuracy_m: copy.accuracy }
   return <div className="work-security">
-    {error && <p className="work-error" role="alert">{error.translationKey === 'pinReused' ? copy.pinReused : errorText(error)}</p>}
+    {error && <p className="work-error" role="alert">{errorText(error)}</p>}
     {saved && <p className="work-success" role="status">{t.saved}</p>}
-    <form className="work-panel work-security-panel" onSubmit={(event) => update(event, true)}>
-      <h2>{copy.pin}</h2>
-      <p><strong>{copy[config.pin_status]}</strong> · {copy.created} {date(config.pin_created_at)} · {copy.expires} {date(config.pin_expires_at)}</p>
-      {access.rotate && <div className="work-security-fields">
-        <label>{copy.manual}<input type="password" inputMode="numeric" autoComplete="off"
-          pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(event) => setPin(event.target.value.replace(/[^0-9]/g, ''))} disabled={busy} /></label>
-        <label>{copy.hours}<Select value={hours} onChange={(event) => setHours(event.target.value)} disabled={busy}>
-          {[24, 48, 72].map((value) => <option key={value}>{value}</option>)}
-        </Select></label>
-        <Button type="submit" disabled={busy || (pin.length > 0 && pin.length !== 4)}>{copy.rotate}</Button>
-      </div>}
-      {reveal && <p role="status">{copy.reveal} <strong>{reveal}</strong> <Button variant="secondary" onClick={() => setReveal('')}>{copy.hide}</Button></p>}
-    </form>
-    <form className="work-panel work-security-panel" onSubmit={(event) => update(event, false)}>
+    <form className="work-panel work-security-panel" onSubmit={update}>
       <h2>{copy.location}</h2>
       <p>{copy[config.location_configured ? 'active' : 'not_configured']}</p>
       <div className="work-security-fields">
@@ -90,6 +96,14 @@ export default function OrderSecurity({ access, csrf }) {
           <input type="number" {...attrs} value={config[field] ?? ''} disabled={busy || !access.change}
             onChange={(event) => setConfig({ ...config, [field]: event.target.value })} /></label>)}
       </div>
+      {access.change && <Button type="button" variant="secondary" disabled={busy}
+        onClick={() => setConfig({ ...config, latitude: '41.314524', longitude: '69.244603' })}>
+        {copy.useMapPoint}
+      </Button>}
+      {access.change && <Button type="button" variant="secondary" disabled={busy} onClick={useCurrentPosition}>
+        {copy.useCurrentPosition}
+      </Button>}
+      {gpsMessage && <p role="status">{gpsMessage}</p>}
       <label><input type="checkbox" checked={config.location_enabled} disabled={busy || !access.change}
         onChange={(event) => setConfig({ ...config, location_enabled: event.target.checked })} /> {copy.enable}</label>
       {access.change && <Button type="submit" disabled={busy}>{t.save}</Button>}

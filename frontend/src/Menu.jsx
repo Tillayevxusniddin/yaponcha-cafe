@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { CartDialog, CartLauncher, CartProductAction, useCart } from './cart/Cart.jsx'
+import { CartDialog, CartLauncher, CartProductAction, animateCartAdd, useCart } from './cart/Cart.jsx'
+import { maxQuantity } from './cart/state.js'
 import { cartCopy } from './cart/translations.js'
 import { Heading } from './CafeSections.jsx'
 import { Button, Modal } from './ui/components.jsx'
@@ -30,8 +31,13 @@ function useMenu() {
   return { ...state, retry }
 }
 
-function ProductCard({ product, lang, t, formatPrice, onOpen }) {
-  return (
+function ProductCard({ product, lang, t, formatPrice, onOpen, cart, copy }) {
+  const offers = cart.enabled ? [...cart.offers.values()].filter((offer) => offer.product_id === product.id) : []
+  const single = offers.length === 1 ? offers[0] : null
+  const quantity = single ? cart.lines.find((line) =>
+    line.productId === product.id && line.variantKey === single.variant_key)?.quantity ?? 0 : 0
+  return <div className="menu-card-entry">
+
     <button className="ui-card menu-card" type="button" onClick={() => onOpen(product)}>
       <span className="menu-card-visual"><img className="menu-card-image" src={product.cover} alt="" loading="lazy" /></span>
       <span className="menu-card-body">
@@ -43,7 +49,15 @@ function ProductCard({ product, lang, t, formatPrice, onOpen }) {
         </span>
       </span>
     </button>
-  )
+    {single && <Button className="menu-card-add" aria-label={copy.add + ' · ' + product.name[lang]}
+      disabled={quantity >= maxQuantity}
+      onClick={(event) => {
+        cart.adjust(product.id, single.variant_key, 1)
+        animateCartAdd(event.currentTarget)
+      }}>
+      <span aria-hidden="true">+</span> {copy.add}
+    </Button>}
+  </div>
 }
 
 function ProductDetails({ product, close, openCart, lang, t, formatPrice, cart, copy }) {
@@ -68,7 +82,7 @@ function ProductDetails({ product, close, openCart, lang, t, formatPrice, cart, 
   )
 }
 
-function Shelf({ id, title, products, lang, t, formatPrice, onOpen }) {
+function Shelf({ id, title, products, lang, t, formatPrice, onOpen, cart, copy }) {
   const track = useRef(null)
   const [edges, setEdges] = useState({ start: true, end: true })
   const [paused, setPaused] = useState(false)
@@ -127,7 +141,7 @@ function Shelf({ id, title, products, lang, t, formatPrice, onOpen }) {
         </div>}
       </div>
       <div className="menu-track" ref={track} onPointerDown={() => setPaused(true)} onWheel={() => setPaused(true)}>
-        {products.map((item) => <ProductCard key={item.id} product={item} lang={lang} t={t} formatPrice={formatPrice} onOpen={onOpen} />)}
+        {products.map((item) => <ProductCard key={item.id} product={item} lang={lang} t={t} formatPrice={formatPrice} onOpen={onOpen} cart={cart} copy={copy} />)}
       </div>
     </section>
   )
@@ -212,7 +226,7 @@ export default function Menu({ lang, t, query, setQuery }) {
           <section className="menu-results" aria-label={t.searchResults}>
             <h3 role="status">{t.searchResults} · {matches.length}</h3>
             {matches.length ? <div className="menu-results-list">
-              {matches.map((item) => <ProductCard key={item.id} product={item} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} />)}
+              {matches.map((item) => <ProductCard key={item.id} product={item} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} cart={cart} copy={copy} />)}
             </div> : <p className="ui-card menu-feedback">{t.noMatches}</p>}
           </section>
         )}
@@ -241,9 +255,9 @@ export default function Menu({ lang, t, query, setQuery }) {
                 {subcategories.map((group) => <a key={group.id} href={'#menu-group-' + group.id}>{group.name[lang]}</a>)}
               </nav>}
               {!hasProducts && <p>{t.empty}</p>}
-              {active.products.length > 0 && <Shelf key={'category-' + active.id} title={active.name[lang]} products={active.products} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} />}
+              {active.products.length > 0 && <Shelf key={'category-' + active.id} title={active.name[lang]} products={active.products} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} cart={cart} copy={copy} />}
               {subcategories.map((group) => (
-                <Shelf key={'subcategory-' + group.id} id={'menu-group-' + group.id} title={group.name[lang]} products={group.products} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} />
+                <Shelf key={'subcategory-' + group.id} id={'menu-group-' + group.id} title={group.name[lang]} products={group.products} lang={lang} t={t} formatPrice={formatPrice} onOpen={setProduct} cart={cart} copy={copy} />
               ))}
             </div>
           </>

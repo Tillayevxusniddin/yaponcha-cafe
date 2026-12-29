@@ -1,20 +1,12 @@
-from datetime import datetime, timezone
-from hashlib import sha256
-from io import BytesIO
-from ipaddress import ip_address
-from time import time
 from unicodedata import category, bidirectional
 from uuid import UUID
 
-from django.conf import settings
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import Exists, OuterRef, Q
 from django.db.models.functions import Now
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
 from rest_framework.authentication import SessionAuthentication
-from rest_framework.exceptions import APIException
-from rest_framework.parsers import JSONParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,21 +14,9 @@ from rest_framework.views import APIView
 from .checkout import CheckoutInput, CheckoutRejected, error
 from .iiko import IikoError
 from .management_api import permitted
-from .models import IikoTableReservation, Order, OrderRateBucket
+from .models import IikoTableReservation, Order
+from .order_limits import OrderJsonParser, client_address, rate_limit
 from .order_service import reconcile, refresh_admin_pos_status, submission_enabled, submit_order
-
-
-class PayloadTooLarge(APIException):
-    status_code = 413
-    default_detail = "Request is too large."
-
-
-class OrderJsonParser(JSONParser):
-    def parse(self, stream, media_type=None, parser_context=None):
-        value = stream.read(16385)
-        if len(value) > 16384:
-            raise PayloadTooLarge()
-        return super().parse(BytesIO(value), media_type, parser_context)
 
 
 class OrderInput(CheckoutInput):
@@ -60,27 +40,6 @@ class OrderInput(CheckoutInput):
         if value.version != 4:
             raise serializers.ValidationError("Use a random UUID v4.")
         return value
-
-
-def client_address(request):
-    try:
-        peer = str(ip_address(request.META.get("REMOTE_ADDR", "")))
-    except ValueError:
-        return "unknown"
-    if peer in settings.ORDER_TRUSTED_PROXY_IPS:
-        try:
-            return str(ip_address(request.META.get("HTTP_X_REAL_IP", "")))
-        except ValueError:
-            pass
-    return peer
-
-
-def rate_limit(scope, identity, window, limit):
-    bucket = int(time()) // window
-    key = f"order-rate:{scope}:{window}:{bucket}:{sha256(identity.encode()).hexdigest()}"
-    expires = datetime.fromtimestamp((bucket + 1) * window, tz=timezone.utc)
-    OrderRateBucket.objects.get_or_create(key=key, defaults={"expires_at": expires})
-    return bool(OrderRateBucket.objects.filter(key=key, count__lt=limit).update(count=F("count") + 1))
 
 
 def public_data(order):

@@ -9,7 +9,6 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -19,6 +18,7 @@ from .api import translations
 from .cart import fetch_stops
 from .iiko_pricing import catalog_variants, current_pricing, variant_label
 from .iiko import IikoClient, IikoError
+from .order_limits import OrderJsonParser, client_address, rate_limit
 
 QUOTE_SALT = "menu.checkout.quote.v1"
 QUOTE_AGE = 300
@@ -141,11 +141,13 @@ class CheckoutValidationView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
     renderer_classes = (JSONRenderer,)
-    parser_classes = (JSONParser,)
+    parser_classes = (OrderJsonParser,)
 
     def post(self, request):
         if not (settings.SHOPPING_CART_ENABLED and settings.CHECKOUT_ENABLED):
             return error("disabled", 404)
+        if not rate_limit("checkout-ip", client_address(request), 60, 40):
+            return error("rate_limited", 429)
         serializer = CheckoutInput(data=request.data)
         if not serializer.is_valid():
             return error("invalid_input", 400)
@@ -158,7 +160,7 @@ class CheckoutValidationView(APIView):
         state = "review"
         if token:
             state = "validated" if quote_matches(token, digest) else "review_again"
-        if state == "validated" and settings.ORDER_SUBMISSION_ENABLED and not request.session.get("order_session"):
+        if settings.ORDER_SUBMISSION_ENABLED and not request.session.get("order_session"):
             request.session["order_session"] = True
             request.session.save()
         # Sign a hash so the browser never receives supplier identities or PII.

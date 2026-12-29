@@ -71,9 +71,36 @@ export function useCart() {
   }
 }
 
+export function animateCartAdd(source, target = document.querySelector('.menu-cart-launcher button')) {
+  if (!target || typeof target.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const start = source.getBoundingClientRect()
+  const end = target.getBoundingClientRect()
+  const x = start.left + start.width / 2
+  const y = start.top + start.height / 2
+  const dx = end.left + end.width / 2 - x
+  const dy = end.top + end.height / 2 - y
+  const dot = document.createElement('span')
+  dot.className = 'menu-cart-flight'
+  dot.setAttribute('aria-hidden', 'true')
+  dot.style.left = x + 'px'
+  dot.style.top = y + 'px'
+  const layer = source.closest('dialog') ?? document.body
+  layer.append(dot)
+  const flight = dot.animate([
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+    { transform: `translate(calc(-50% + ${dx * .45}px), calc(-50% + ${dy * .45 - 30}px)) scale(.85)`, opacity: 1 },
+    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.3)`, opacity: 0 },
+  ], { duration: 460, easing: 'ease-out' })
+  flight.onfinish = () => {
+    dot.remove()
+    target.animate([{ scale: '1' }, { scale: '1.07' }, { scale: '1' }], { duration: 220 })
+  }
+  flight.oncancel = () => dot.remove()
+}
+
 export function CartLauncher({ cart, copy, formatPrice, onOpen }) {
   return <div className="menu-cart-launcher" data-empty={cart.quantity === 0}>
-    <Button variant="secondary" aria-haspopup="dialog" onClick={onOpen}>
+    <Button aria-haspopup="dialog" onClick={onOpen}>
       <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
         <path d="M2 4h3l2.2 10h11.2l2.4-7H5.7" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx="9" cy="19" r="1.3" /><circle cx="17" cy="19" r="1.3" />
@@ -91,6 +118,7 @@ export function CartProductAction({ productId, cart, copy, formatPrice, onOpenCa
   const [selected, setSelected] = useState('')
   const [added, setAdded] = useState('')
   const noticeTimer = useRef(null)
+  const actions = useRef(null)
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
   const variants = [...cart.offers.values()].filter((offer) => offer.product_id === productId)
   const choice = variants.length === 1 ? variants[0].variant_key : selected
@@ -109,14 +137,15 @@ export function CartProductAction({ productId, cart, copy, formatPrice, onOpenCa
           <option value={variant_key} key={variant_key}>{variant_label ?? copy[variant_key] ?? variant_key} · {formatPrice(unit_price)}</option>
         ))}
       </Select>}
-      <div className="menu-cart-action-buttons">
-        <Button disabled={!offer || quantity >= maxQuantity} onClick={() => {
+      <div className="menu-cart-action-buttons" ref={actions}>
+        <Button disabled={!offer || quantity >= maxQuantity} onClick={(event) => {
           cart.adjust(productId, choice, 1)
+          animateCartAdd(event.currentTarget, actions.current?.lastElementChild)
           setAdded(key)
           clearTimeout(noticeTimer.current)
           noticeTimer.current = setTimeout(() => setAdded(''), 1800)
         }}>{copy.add}</Button>
-        <Button variant="secondary" aria-haspopup="dialog" onClick={onOpenCart}>{copy.openCart}</Button>
+        <Button variant="secondary" aria-haspopup="dialog" onClick={onOpenCart}>{copy.openCart} · {cart.quantity}</Button>
       </div>
       <span role="status">{variants.length === 0 ? copy.unavailable : added === key ? copy.added : ''}</span>
     </div>
@@ -161,7 +190,7 @@ export function CartDialog({ cart, products, lang, copy, closeLabel, formatPrice
             )
           })}
         </ul>
-        <footer className="menu-cart-heading">
+        <footer className="menu-cart-heading menu-cart-footer">
           <Button variant="secondary" onClick={cart.clear}>{copy.clear}</Button>
           <p aria-live="polite">{cart.unavailable ? copy.partial : copy.total} <strong>{formatPrice(cart.amount)}</strong></p>
           {cart.checkoutEnabled && <Button disabled={cart.unavailable} onClick={() => { cart.order.clearNotice(); setCheckoutOpen(true) }}>{checkoutTitle}</Button>}

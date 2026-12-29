@@ -5,14 +5,14 @@ import { OrderAccess } from './OrderAccess.jsx'
 import { accessCopy } from './accessCopy.js'
 import { orderCopy } from './orderCopy.js'
 import { checkoutCopy } from './checkoutTranslations.js'
-
-import { checkoutPayload } from './checkoutPayload.js'
+import { checkoutPayload, quotePricesMatch } from './checkoutPayload.js'
 
 export function Checkout({ cart, products, lang, cartCopy, formatPrice, onBack }) {
   const t = checkoutCopy[lang]
   const [name, setName] = useState('')
   const [comment, setComment] = useState('')
   const [quote, setQuote] = useState(null)
+  const [changed, setChanged] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(null)
@@ -24,29 +24,39 @@ export function Checkout({ cart, products, lang, cartCopy, formatPrice, onBack }
     variant_label: cart.offers.get(lineKey(line.productId, line.variantKey))?.variant_label,
   }))
 
-  async function validate(event) {
-    event.preventDefault()
-    if (pending.current) return
-    const controller = new AbortController()
-    pending.current = controller
-    setBusy(true)
+  async function prepareQuote(signal) {
     setError('')
-    cart.order.clearNotice()
+    setChanged(false)
     try {
       const response = await fetch('/api/checkout/validate/', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(checkoutPayload(cart.lines, name, comment, quote?.quote_token)),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
       })
-      const data = await response.json()
-      if (controller.signal.aborted) return
-      if (response.ok && ['review', 'review_again', 'validated'].includes(data.status)) setQuote(data)
-      else {
+      const data = response.status === 429 ? { status: 'rate_limited' } : await response.json()
+      if (signal.aborted) return
+      if (!response.ok || typeof data.quote_token !== 'string') {
         setQuote(null)
-        setError(Object.hasOwn(t, data.status) ? data.status : 'failed')
+        setError(data.status === 'rate_limited' || Object.hasOwn(t, data.status) ? data.status : 'failed')
+        return
       }
+      const needsReview = data.status === 'review_again' || !quotePricesMatch(lines, data.items)
+      setQuote(data)
+      setChanged(needsReview)
+      if (!needsReview) return data.quote_token
     } catch {
-      if (!controller.signal.aborted) setError('failed')
+      if (!signal.aborted) setError('failed')
+    }
+  }
+
+  async function validate(event) {
+    event.preventDefault()
+    if (pending.current || cart.orderEnabled) return
+    const controller = new AbortController()
+    pending.current = controller
+    setBusy(true)
+    try {
+      await prepareQuote(controller.signal)
     } finally {
       pending.current = null
       if (!controller.signal.aborted) setBusy(false)
@@ -70,20 +80,20 @@ export function Checkout({ cart, products, lang, cartCopy, formatPrice, onBack }
         <p>{cartCopy.total} <strong>{formatPrice(quote?.total ?? cart.amount)}</strong></p>
         <label>{t.name}<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} disabled={busy} /></label>
         <label>{t.comment}<textarea value={comment} onChange={(event) => setComment(event.target.value)} maxLength={400} disabled={busy} /></label>
-        {error && <p role="alert">{t[error]}</p>}
-        {quote?.status === 'review_again' && <p role="alert">{t.changed}</p>}
+        {error && <p role="alert">{error === 'rate_limited' ? accessCopy[lang].rate_limited : t[error]}</p>}
+        {changed && <p role="alert">{t.changed}</p>}
         {quote?.status === 'validated' && !cart.orderEnabled && <p role="status">{t.done}</p>}
         {cart.order.notice && <p role="alert">{orderCopy[lang][cart.order.notice] ?? accessCopy[lang][cart.order.notice]}</p>}
         <div className="menu-cart-heading">
           <Button variant="secondary" onClick={onBack}>{t.back}</Button>
-          {quote?.status !== 'validated' && <Button type="submit" disabled={busy}>
+          {!cart.orderEnabled && quote?.status !== 'validated' && <Button type="submit" disabled={busy}>
             {busy ? t.loading : quote ? t.confirm : t.validate}
           </Button>}
         </div>
       </form>
-      {quote?.status === 'validated' && cart.orderEnabled &&
-        <OrderAccess cart={cart} name={name} comment={comment} quoteToken={quote.quote_token} lang={lang}
-          onReviewAgain={() => { setQuote(null); setError('failed') }} />}
+      {cart.orderEnabled &&
+        <OrderAccess cart={cart} name={name} comment={comment} prepareQuote={prepareQuote} lang={lang} onBusy={setBusy}
+          onReviewAgain={() => { setQuote(null); setChanged(true) }} />}
     </div>
   )
 }
